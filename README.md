@@ -1,6 +1,6 @@
-# Sudoku en Rust
+# Sudoku en Rust — Edición Japón
 
-Juego de Sudoku nativo de escritorio (Windows) y terminal desarrollado en Rust, con generador de tableros de solución única verificada, guía interactiva "Cómo jugar", soporte multiidioma (`ES` / `EN` / `FR` / `PT`), 4 temas visuales, animaciones y ejecutable listo para usar (`Sudoku.exe`).
+Juego de Sudoku nativo de escritorio (Windows) y terminal desarrollado en Rust, con **temas tradicionales japoneses** (*Sakura* y *Kioto Noche*), ilustración vectorial del monte Fuji, puerta Torii y pétalos flotando, guía interactiva "Cómo jugar", soporte multiidioma (`ES` / `EN` / `FR` / `PT`) y ejecutable listo para usar (`Sudoku.exe`).
 
 ## Ejecución rápida (Windows)
 
@@ -12,24 +12,23 @@ Si ya estás en la carpeta del proyecto compilado:
 .\Sudoku.exe
 ```
 
-## Novedades v0.3.0
+## Novedades v0.4.0 — Edición Japón
 
-- **Guía interactiva "Cómo jugar" (`F1`)**: modal con 3 pestañas — **Reglas** (con diagrama visual coloreado de fila, columna y bloque 3×3), **Controles** y **Consejos**.
-- **Soporte multiidioma completo**: cambia al instante entre **Español (`ES`)**, **English (`EN`)**, **Français (`FR`)** y **Português (`PT`)**. La preferencia se guarda automáticamente.
-- **Rediseño visual y animaciones**:
-  - **4 temas visuales**: **Noche**, **Esmeralda**, **Claro** y **Sepia** (guardados entre sesiones).
-  - Logotipo geométrico en cabecera y estrellas de dificultad (`★` – `★★★★`).
-  - Tablero con sombra suave, halo de acento y sombreado alterno por bloques 3×3.
-  - Animación de pulso al colocar un número, destello al completar una fila/columna/caja 3×3 y **confeti de victoria**.
+- **2 temas tradicionales japoneses ilustrados** (seleccionables desde el menú desplegable de temas en la cabecera):
+  - **★ Sakura (Japón)** *(predeterminado)*: papel washi rosado, sol naciente, monte Fuji nevado, olas *Seigaiha*, puerta Torii bermellón, ramas de cerezo en flor, marco lacado bermellón con esquinas doradas *Kintsugi* y pétalos de sakura flotando suavemente.
+  - **★ Kioto (Noche)**: cielo índigo crepuscular, luna llena dorada, monte Fuji, puerta Torii y pétalos iluminados sobre tarjetas de laca oscura.
+- **Selector directo de 6 temas**: *Sakura*, *Kioto*, *Noche*, *Esmeralda*, *Claro* y *Sepia* (guardado automáticamente).
+- **Emblema estilo sello *Hanko*** en la cabecera e **icono de ventana japonés**.
 
 ## Características principales
 
-- **Selector de dificultad dentro del juego**: cambia en cualquier momento entre **Fácil** (42 pistas), **Medio** (34), **Difícil** (28) y **Experto** (24) desde la cabecera.
-- **Notas en cuadrícula 3×3**, **Auto-notas** y **auto-limpieza de notas** al colocar un dígito.
-- **Deshacer / Rehacer por instantáneas** (`Ctrl+Z` / `Ctrl+Y`).
-- **Validación instantánea (opcional)**, contador de errores, **racha**, **puntuación** y **récords locales** en `%APPDATA%\sudoku-rust\stats.txt`.
-- **Pausa real (`P`)** que detiene el cronómetro y oculta el tablero.
-- **Soporte de ratón y teclado**: clic izquierdo selecciona, clic derecho borra, teclado numérico 3×3 con dígitos restantes.
+- **Guía interactiva "Cómo jugar" (`F1`)**: **Reglas** (con diagrama visual coloreado de fila, columna y caja 3×3), **Controles** y **Consejos**.
+- **Soporte multiidioma completo**: **Español (`ES`)**, **English (`EN`)**, **Français (`FR`)** y **Português (`PT`)**.
+- **Selector de dificultad dentro del juego**: **Fácil** (42 pistas), **Medio** (34), **Difícil** (28) y **Experto** (24) con estrellas (`★`–`★★★★`).
+- **Notas 3×3**, **Auto-notas** y **auto-limpieza de notas** al colocar un dígito.
+- **Deshacer / Rehacer** por instantáneas (`Ctrl+Z` / `Ctrl+Y`), **Pista inteligente (MRV)** y **Pausa real (`P`)**.
+- **Animaciones**: pulso al colocar un número, destello al completar una fila/columna/caja 3×3 y confeti de victoria.
+- **Récords locales y racha**: guardados en `%APPDATA%\sudoku-rust\stats.txt`.
 
 ## Compilar desde código fuente
 
@@ -47,10 +46,7 @@ cargo test
 ## Versión de terminal (`sudoku-cli`)
 
 ```bash
-# Imprimir un tablero y su solución en texto plano
-cargo run --bin sudoku-cli -- --difficulty medio --seed 42 --print --solve
-
-# Iniciar la interfaz interactiva en terminal
+cargo run --bin sudoku-cli -- --difficulty facil --seed 7 --print --solve
 cargo run --bin sudoku-cli
 ```
 

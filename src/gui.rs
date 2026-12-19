@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{
     self, Align2, Color32, FontId, Frame, IconData, Key, LayerId, Margin, Order, Pos2, Rect,
-    RichText, Rounding, Sense, Stroke, Vec2,
+    RichText, Rounding, Sense, Shape, Stroke, Vec2,
 };
 
 use sudoku_rust::game::{CompletedUnits, Game, GameStatus};
@@ -20,42 +20,122 @@ const ALL_DIFFICULTIES: [Difficulty; 4] = [
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Theme {
+    Sakura,
+    Kyoto,
     Dark,
+    Emerald,
     Light,
     Sepia,
-    Emerald,
 }
 
 impl Theme {
+    const ALL: [Theme; 6] = [
+        Theme::Sakura,
+        Theme::Kyoto,
+        Theme::Dark,
+        Theme::Emerald,
+        Theme::Light,
+        Theme::Sepia,
+    ];
+
     fn code(&self) -> &'static str {
         match self {
+            Theme::Sakura => "sakura",
+            Theme::Kyoto => "kyoto",
             Theme::Dark => "dark",
+            Theme::Emerald => "emerald",
             Theme::Light => "light",
             Theme::Sepia => "sepia",
-            Theme::Emerald => "emerald",
         }
     }
 
     fn from_code(s: &str) -> Self {
         match s.trim().to_lowercase().as_str() {
+            "kyoto" => Theme::Kyoto,
+            "dark" => Theme::Dark,
+            "emerald" => Theme::Emerald,
             "light" => Theme::Light,
             "sepia" => Theme::Sepia,
-            "emerald" => Theme::Emerald,
-            _ => Theme::Dark,
+            _ => Theme::Sakura,
         }
     }
 
-    fn next(&self) -> Self {
-        match self {
-            Theme::Dark => Theme::Emerald,
-            Theme::Emerald => Theme::Light,
-            Theme::Light => Theme::Sepia,
-            Theme::Sepia => Theme::Dark,
-        }
+    fn is_japanese(&self) -> bool {
+        matches!(self, Theme::Sakura | Theme::Kyoto)
+    }
+
+    fn is_dark(&self) -> bool {
+        matches!(self, Theme::Kyoto | Theme::Dark | Theme::Emerald)
     }
 
     fn palette(&self) -> Palette {
         match self {
+            Theme::Sakura => Palette {
+                window_bg: Color32::from_rgb(252, 243, 245),
+                card_bg: Color32::from_rgba_unmultiplied(255, 250, 250, 236),
+                card_border: Color32::from_rgb(228, 190, 198),
+                board_bg: Color32::from_rgb(255, 252, 252),
+                board_alt_bg: Color32::from_rgb(250, 233, 238),
+                peer_bg: Color32::from_rgb(247, 217, 227),
+                same_digit_bg: Color32::from_rgb(242, 198, 213),
+                cursor_bg: Color32::from_rgb(243, 191, 208),
+                cursor_border: Color32::from_rgb(200, 40, 56),
+                error_bg: Color32::from_rgb(252, 205, 205),
+                error_text: Color32::from_rgb(176, 20, 36),
+                thin_line: Color32::from_rgb(226, 186, 196),
+                thick_line: Color32::from_rgb(122, 42, 54),
+                fixed_text: Color32::from_rgb(43, 27, 36),
+                user_text: Color32::from_rgb(181, 35, 62),
+                note_text: Color32::from_rgb(142, 92, 106),
+                accent: Color32::from_rgb(200, 40, 56),
+                accent_text: Color32::WHITE,
+                gold_accent: Color32::from_rgb(212, 155, 53),
+                card_top_bar: Color32::from_rgb(200, 40, 56),
+                glow_accent: Color32::from_rgba_unmultiplied(212, 155, 53, 52),
+                shadow_color: Color32::from_rgba_unmultiplied(92, 26, 40, 46),
+                shimmer_rgb: (212, 155, 53),
+                badge_bg: Color32::from_rgb(249, 228, 234),
+                muted_text: Color32::from_rgb(130, 88, 98),
+                text: Color32::from_rgb(48, 28, 36),
+                success: Color32::from_rgb(28, 128, 86),
+                warning: Color32::from_rgb(188, 122, 24),
+                overlay_bg: Color32::from_rgba_premultiplied(252, 240, 243, 248),
+                button_bg: Color32::from_rgb(248, 232, 236),
+                button_disabled_text: Color32::from_rgb(188, 154, 164),
+            },
+            Theme::Kyoto => Palette {
+                window_bg: Color32::from_rgb(18, 17, 38),
+                card_bg: Color32::from_rgba_unmultiplied(26, 22, 46, 236),
+                card_border: Color32::from_rgb(92, 62, 96),
+                board_bg: Color32::from_rgb(24, 20, 44),
+                board_alt_bg: Color32::from_rgb(34, 28, 60),
+                peer_bg: Color32::from_rgb(46, 36, 77),
+                same_digit_bg: Color32::from_rgb(68, 42, 86),
+                cursor_bg: Color32::from_rgb(98, 40, 68),
+                cursor_border: Color32::from_rgb(244, 190, 88),
+                error_bg: Color32::from_rgb(104, 30, 48),
+                error_text: Color32::from_rgb(255, 132, 148),
+                thin_line: Color32::from_rgb(70, 54, 92),
+                thick_line: Color32::from_rgb(244, 190, 88),
+                fixed_text: Color32::from_rgb(247, 238, 242),
+                user_text: Color32::from_rgb(255, 166, 201),
+                note_text: Color32::from_rgb(186, 156, 188),
+                accent: Color32::from_rgb(230, 57, 86),
+                accent_text: Color32::WHITE,
+                gold_accent: Color32::from_rgb(244, 190, 88),
+                card_top_bar: Color32::from_rgb(244, 190, 88),
+                glow_accent: Color32::from_rgba_unmultiplied(230, 57, 86, 52),
+                shadow_color: Color32::from_rgba_unmultiplied(0, 0, 0, 128),
+                shimmer_rgb: (244, 190, 88),
+                badge_bg: Color32::from_rgb(46, 32, 64),
+                muted_text: Color32::from_rgb(184, 162, 194),
+                text: Color32::from_rgb(242, 232, 244),
+                success: Color32::from_rgb(74, 222, 174),
+                warning: Color32::from_rgb(244, 190, 88),
+                overlay_bg: Color32::from_rgba_premultiplied(18, 17, 38, 246),
+                button_bg: Color32::from_rgb(44, 34, 68),
+                button_disabled_text: Color32::from_rgb(108, 92, 128),
+            },
             Theme::Dark => Palette {
                 window_bg: Color32::from_rgb(15, 20, 32),
                 card_bg: Color32::from_rgb(24, 31, 46),
@@ -75,6 +155,8 @@ impl Theme {
                 note_text: Color32::from_rgb(154, 170, 196),
                 accent: Color32::from_rgb(59, 130, 246),
                 accent_text: Color32::WHITE,
+                gold_accent: Color32::from_rgb(96, 165, 250),
+                card_top_bar: Color32::from_rgb(59, 130, 246),
                 glow_accent: Color32::from_rgba_unmultiplied(59, 130, 246, 36),
                 shadow_color: Color32::from_rgba_unmultiplied(0, 0, 0, 100),
                 shimmer_rgb: (52, 211, 153),
@@ -106,6 +188,8 @@ impl Theme {
                 note_text: Color32::from_rgb(142, 184, 174),
                 accent: Color32::from_rgb(16, 185, 129),
                 accent_text: Color32::from_rgb(10, 24, 21),
+                gold_accent: Color32::from_rgb(251, 191, 36),
+                card_top_bar: Color32::from_rgb(16, 185, 129),
                 glow_accent: Color32::from_rgba_unmultiplied(16, 185, 129, 40),
                 shadow_color: Color32::from_rgba_unmultiplied(0, 0, 0, 110),
                 shimmer_rgb: (251, 191, 36),
@@ -137,6 +221,8 @@ impl Theme {
                 note_text: Color32::from_rgb(100, 116, 139),
                 accent: Color32::from_rgb(37, 99, 235),
                 accent_text: Color32::WHITE,
+                gold_accent: Color32::from_rgb(37, 99, 235),
+                card_top_bar: Color32::from_rgb(37, 99, 235),
                 glow_accent: Color32::from_rgba_unmultiplied(37, 99, 235, 26),
                 shadow_color: Color32::from_rgba_unmultiplied(15, 23, 42, 34),
                 shimmer_rgb: (16, 185, 129),
@@ -168,6 +254,8 @@ impl Theme {
                 note_text: Color32::from_rgb(138, 113, 86),
                 accent: Color32::from_rgb(161, 82, 28),
                 accent_text: Color32::WHITE,
+                gold_accent: Color32::from_rgb(180, 128, 42),
+                card_top_bar: Color32::from_rgb(161, 82, 28),
                 glow_accent: Color32::from_rgba_unmultiplied(161, 82, 28, 30),
                 shadow_color: Color32::from_rgba_unmultiplied(56, 39, 24, 38),
                 shimmer_rgb: (28, 148, 92),
@@ -204,6 +292,8 @@ struct Palette {
     note_text: Color32,
     accent: Color32,
     accent_text: Color32,
+    gold_accent: Color32,
+    card_top_bar: Color32,
     glow_accent: Color32,
     shadow_color: Color32,
     shimmer_rgb: (u8, u8, u8),
@@ -243,14 +333,46 @@ struct ConfettiPiece {
     phase: f32,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct SakuraPetal {
+    x_frac: f32,
+    y_offset: f32,
+    speed_y: f32,
+    sway_amp: f32,
+    sway_freq: f32,
+    rot_speed: f32,
+    size: f32,
+    phase: f32,
+    tint: u8,
+}
+
+fn build_sakura_petals() -> Vec<SakuraPetal> {
+    let mut rng = Rng::from_seed(0x5A4B_5552_4120_2026);
+    let mut petals = Vec::with_capacity(32);
+    for _ in 0..32 {
+        petals.push(SakuraPetal {
+            x_frac: (rng.next_u64() % 1000) as f32 / 1000.0,
+            y_offset: (rng.next_u64() % 1000) as f32 / 1000.0,
+            speed_y: 0.032 + (rng.next_u64() % 28) as f32 * 0.001,
+            sway_amp: 14.0 + (rng.next_u64() % 22) as f32,
+            sway_freq: 0.7 + (rng.next_u64() % 12) as f32 * 0.08,
+            rot_speed: 0.8 + (rng.next_u64() % 16) as f32 * 0.1,
+            size: 5.0 + (rng.next_u64() % 5) as f32,
+            phase: (rng.next_u64() % 628) as f32 / 100.0,
+            tint: (rng.next_u64() % 3) as u8,
+        });
+    }
+    petals
+}
+
 fn build_confetti(seed: u64) -> Vec<ConfettiPiece> {
     let colors = [
-        Color32::from_rgb(59, 130, 246),
+        Color32::from_rgb(230, 57, 86),
+        Color32::from_rgb(244, 190, 88),
+        Color32::from_rgb(255, 166, 201),
         Color32::from_rgb(52, 211, 153),
-        Color32::from_rgb(251, 191, 36),
-        Color32::from_rgb(244, 114, 182),
-        Color32::from_rgb(167, 139, 250),
-        Color32::from_rgb(56, 189, 248),
+        Color32::from_rgb(96, 165, 250),
+        Color32::from_rgb(248, 224, 232),
     ];
     let mut rng = Rng::from_seed(seed ^ 0xC0FF_EE42);
     let mut pieces = Vec::with_capacity(84);
@@ -274,25 +396,35 @@ fn build_confetti(seed: u64) -> Vec<ConfettiPiece> {
     pieces
 }
 
+fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let r = (a.r() as f32 + (b.r() as f32 - a.r() as f32) * t) as u8;
+    let g = (a.g() as f32 + (b.g() as f32 - a.g() as f32) * t) as u8;
+    let bl = (a.b() as f32 + (b.b() as f32 - a.b() as f32) * t) as u8;
+    Color32::from_rgb(r, g, bl)
+}
+
+/// Icono de ventana estilo sello japonés (Hanko) con puerta Torii y detalles de sakura.
 pub fn build_window_icon() -> IconData {
     let size = 32usize;
     let mut rgba = vec![0u8; size * size * 4];
     for y in 0..size {
         for x in 0..size {
             let idx = (y * size + x) * 4;
-            let border = x < 2 || x >= size - 2 || y < 2 || y >= size - 2;
-            let major = (x == 11 || x == 20) || (y == 11 || y == 20);
-            let cell_r = y / 10;
-            let cell_c = x / 10;
+            let gold_rim = x < 2 || x >= size - 2 || y < 2 || y >= size - 2;
+            let top_beam = (8..=10).contains(&y) && (5..=26).contains(&x);
+            let mid_beam = (14..=15).contains(&y) && (8..=23).contains(&x);
+            let pillars = ((10..=25).contains(&y)) && (x == 10 || x == 11 || x == 20 || x == 21);
+            let corner_sakura = (x <= 5 && y <= 5) || (x >= 26 && y >= 26);
 
-            let color = if border {
-                [59, 130, 246, 255]
-            } else if major {
-                [148, 163, 184, 255]
-            } else if (cell_r + cell_c) % 2 == 0 {
-                [26, 33, 48, 255]
+            let color = if gold_rim {
+                [244, 190, 88, 255]
+            } else if top_beam || mid_beam || pillars {
+                [255, 248, 244, 255]
+            } else if corner_sakura {
+                [255, 192, 212, 255]
             } else {
-                [36, 46, 66, 255]
+                [198, 38, 56, 255]
             };
             rgba[idx..idx + 4].copy_from_slice(&color);
         }
@@ -337,6 +469,8 @@ pub struct SudokuApp {
     pulse_anim: Option<((usize, usize), Instant)>,
     unit_anim: Option<(CompletedUnits, Instant)>,
     confetti: Option<(Vec<ConfettiPiece>, Instant)>,
+    petals: Vec<SakuraPetal>,
+    started_at: Instant,
 }
 
 impl Default for SudokuApp {
@@ -366,6 +500,8 @@ impl SudokuApp {
             pulse_anim: None,
             unit_anim: None,
             confetti: None,
+            petals: build_sakura_petals(),
+            started_at: Instant::now(),
         }
     }
 
@@ -460,9 +596,10 @@ impl SudokuApp {
     }
 
     fn apply_theme_visuals(&self, ctx: &egui::Context, p: &Palette) {
-        let mut visuals = match self.theme {
-            Theme::Dark | Theme::Emerald => egui::Visuals::dark(),
-            Theme::Light | Theme::Sepia => egui::Visuals::light(),
+        let mut visuals = if self.theme.is_dark() {
+            egui::Visuals::dark()
+        } else {
+            egui::Visuals::light()
         };
         visuals.panel_fill = p.window_bg;
         visuals.window_fill = p.card_bg;
@@ -574,13 +711,335 @@ impl SudokuApp {
         self.check_victory_recording();
     }
 
+    fn draw_blossom(&self, painter: &egui::Painter, center: Pos2, radius: f32, dark: bool) {
+        let petal_color = if dark {
+            Color32::from_rgba_unmultiplied(255, 168, 200, 185)
+        } else {
+            Color32::from_rgba_unmultiplied(248, 152, 178, 195)
+        };
+        for i in 0..5 {
+            let angle = (i as f32) * std::f32::consts::TAU / 5.0 - 0.3;
+            let pos = Pos2::new(
+                center.x + angle.cos() * radius * 0.72,
+                center.y + angle.sin() * radius * 0.72,
+            );
+            painter.circle_filled(pos, radius * 0.46, petal_color);
+        }
+        let center_dot = if dark {
+            Color32::from_rgb(244, 190, 88)
+        } else {
+            Color32::from_rgb(218, 146, 52)
+        };
+        painter.circle_filled(center, radius * 0.24, center_dot);
+    }
+
+    /// Fondo ilustrado vectorial japonés: cielo degradado, sol/luna, monte Fuji,
+    /// olas Seigaiha, puerta Torii, ramas de cerezo y pétalos de sakura animados.
+    fn draw_japanese_backdrop(&self, painter: &egui::Painter, rect: Rect) {
+        let is_kyoto = self.theme == Theme::Kyoto;
+        let w = rect.width();
+        let h = rect.height();
+
+        // 1. Degradado atmosférico del cielo
+        let sky_top = if is_kyoto {
+            Color32::from_rgb(16, 15, 38)
+        } else {
+            Color32::from_rgb(252, 224, 232)
+        };
+        let sky_bottom = if is_kyoto {
+            Color32::from_rgb(56, 30, 62)
+        } else {
+            Color32::from_rgb(255, 248, 242)
+        };
+        let bands = 16usize;
+        let band_h = h / bands as f32;
+        for i in 0..bands {
+            let t = i as f32 / (bands - 1) as f32;
+            let band = Rect::from_min_size(
+                Pos2::new(rect.min.x, rect.min.y + i as f32 * band_h),
+                Vec2::new(w, band_h + 1.5),
+            );
+            painter.rect_filled(band, 0.0_f32, lerp_color(sky_top, sky_bottom, t));
+        }
+
+        // 2. Sol naciente (Sakura) o Luna llena (Kioto) con halo
+        let orb_center = Pos2::new(rect.min.x + w * 0.78, rect.min.y + h * 0.24);
+        let orb_r = (w.min(h) * 0.14).clamp(62.0, 110.0);
+        if is_kyoto {
+            painter.circle_filled(
+                orb_center,
+                orb_r * 1.48,
+                Color32::from_rgba_unmultiplied(244, 190, 88, 22),
+            );
+            painter.circle_filled(
+                orb_center,
+                orb_r * 1.22,
+                Color32::from_rgba_unmultiplied(244, 190, 88, 36),
+            );
+            painter.circle_filled(
+                orb_center,
+                orb_r,
+                Color32::from_rgba_unmultiplied(246, 214, 128, 175),
+            );
+        } else {
+            painter.circle_filled(
+                orb_center,
+                orb_r * 1.38,
+                Color32::from_rgba_unmultiplied(228, 72, 88, 20),
+            );
+            painter.circle_filled(
+                orb_center,
+                orb_r,
+                Color32::from_rgba_unmultiplied(224, 68, 84, 118),
+            );
+        }
+
+        // 3. Silueta del monte Fuji con cima nevada
+        let base_y = rect.max.y;
+        let peak_y = rect.min.y + h * 0.56;
+        let fuji_cx = rect.min.x + w * 0.34;
+        let fuji_half_base = w * 0.36;
+        let fuji_half_top = w * 0.045;
+        let fuji_color = if is_kyoto {
+            Color32::from_rgba_unmultiplied(38, 32, 68, 185)
+        } else {
+            Color32::from_rgba_unmultiplied(152, 134, 158, 92)
+        };
+        let fuji_points = vec![
+            Pos2::new(fuji_cx - fuji_half_base, base_y),
+            Pos2::new(fuji_cx - fuji_half_top, peak_y),
+            Pos2::new(fuji_cx + fuji_half_top, peak_y),
+            Pos2::new(fuji_cx + fuji_half_base, base_y),
+        ];
+        painter.add(Shape::convex_polygon(
+            fuji_points,
+            fuji_color,
+            Stroke::NONE,
+        ));
+
+        let snow_y = peak_y + (base_y - peak_y) * 0.28;
+        let snow_w = fuji_half_top + (fuji_half_base - fuji_half_top) * 0.28;
+        let snow_color = if is_kyoto {
+            Color32::from_rgba_unmultiplied(238, 224, 236, 130)
+        } else {
+            Color32::from_rgba_unmultiplied(255, 250, 252, 175)
+        };
+        let snow_points = vec![
+            Pos2::new(fuji_cx - fuji_half_top, peak_y),
+            Pos2::new(fuji_cx + fuji_half_top, peak_y),
+            Pos2::new(fuji_cx + snow_w, snow_y),
+            Pos2::new(fuji_cx + snow_w * 0.35, snow_y - 12.0),
+            Pos2::new(fuji_cx - snow_w * 0.05, snow_y + 10.0),
+            Pos2::new(fuji_cx - snow_w * 0.5, snow_y - 10.0),
+            Pos2::new(fuji_cx - snow_w, snow_y),
+        ];
+        painter.add(Shape::convex_polygon(
+            snow_points,
+            snow_color,
+            Stroke::NONE,
+        ));
+
+        // 4. Olas tradicionales Seigaiha en el horizonte inferior
+        let wave_color = if is_kyoto {
+            Color32::from_rgba_unmultiplied(244, 190, 88, 28)
+        } else {
+            Color32::from_rgba_unmultiplied(200, 40, 56, 26)
+        };
+        let wave_r = 38.0_f32;
+        let cols = (w / (wave_r * 1.6)).ceil() as usize + 2;
+        for row in 0..2 {
+            let cy = base_y - row as f32 * 20.0 + 10.0;
+            let shift = if row % 2 == 1 { wave_r * 0.8 } else { 0.0 };
+            for col in 0..cols {
+                let cx = rect.min.x + col as f32 * wave_r * 1.6 - shift;
+                for ring in [wave_r, wave_r * 0.68] {
+                    let pts: Vec<Pos2> = (0..=14)
+                        .map(|s| {
+                            let a = std::f32::consts::PI + (s as f32 / 14.0) * std::f32::consts::PI;
+                            Pos2::new(cx + a.cos() * ring, cy + a.sin() * ring)
+                        })
+                        .collect();
+                    painter.add(Shape::line(pts, Stroke::new(1.2_f32, wave_color)));
+                }
+            }
+        }
+
+        // 5. Silueta de puerta Torii bermellón en el horizonte inferior derecho
+        let torii_x = rect.min.x + w * 0.86;
+        let torii_base = base_y - 6.0;
+        let torii_h = (h * 0.24).clamp(110.0, 180.0);
+        let torii_w = torii_h * 0.82;
+        let torii_color = if is_kyoto {
+            Color32::from_rgba_unmultiplied(214, 48, 72, 145)
+        } else {
+            Color32::from_rgba_unmultiplied(196, 36, 52, 128)
+        };
+        // Pilares (hashira)
+        let pillar_w = torii_w * 0.085;
+        for side in [-1.0_f32, 1.0_f32] {
+            let px = torii_x + side * torii_w * 0.30;
+            let p_rect = Rect::from_min_max(
+                Pos2::new(px - pillar_w * 0.5, torii_base - torii_h * 0.86),
+                Pos2::new(px + pillar_w * 0.5, torii_base),
+            );
+            painter.rect_filled(p_rect, 2.0_f32, torii_color);
+        }
+        // Viga inferior (nuki)
+        let nuki_y = torii_base - torii_h * 0.68;
+        painter.rect_filled(
+            Rect::from_center_size(
+                Pos2::new(torii_x, nuki_y),
+                Vec2::new(torii_w * 0.88, pillar_w * 0.85),
+            ),
+            2.0_f32,
+            torii_color,
+        );
+        // Viga superior curvada (kasagi)
+        let kasagi_y = torii_base - torii_h * 0.88;
+        let kasagi_pts = vec![
+            Pos2::new(torii_x - torii_w * 0.56, kasagi_y - 10.0),
+            Pos2::new(torii_x - torii_w * 0.25, kasagi_y - 2.0),
+            Pos2::new(torii_x + torii_w * 0.25, kasagi_y - 2.0),
+            Pos2::new(torii_x + torii_w * 0.56, kasagi_y - 10.0),
+            Pos2::new(torii_x + torii_w * 0.50, kasagi_y + 7.0),
+            Pos2::new(torii_x - torii_w * 0.50, kasagi_y + 7.0),
+        ];
+        painter.add(Shape::convex_polygon(kasagi_pts, torii_color, Stroke::NONE));
+        // Placa central (gakuzuka)
+        painter.rect_filled(
+            Rect::from_center_size(
+                Pos2::new(torii_x, (kasagi_y + nuki_y) * 0.5 + 2.0),
+                Vec2::new(pillar_w * 1.15, (nuki_y - kasagi_y) * 0.72),
+            ),
+            1.5_f32,
+            torii_color,
+        );
+
+        // 6. Ramas de cerezo con flores en las esquinas superiores
+        let branch_color = if is_kyoto {
+            Color32::from_rgba_unmultiplied(64, 38, 62, 195)
+        } else {
+            Color32::from_rgba_unmultiplied(88, 48, 56, 150)
+        };
+        let left_branch = vec![
+            Pos2::new(rect.min.x - 10.0, rect.min.y + 8.0),
+            Pos2::new(rect.min.x + 80.0, rect.min.y + 38.0),
+            Pos2::new(rect.min.x + 155.0, rect.min.y + 34.0),
+            Pos2::new(rect.min.x + 218.0, rect.min.y + 62.0),
+        ];
+        painter.add(Shape::line(left_branch, Stroke::new(4.5_f32, branch_color)));
+        for (bx, by, r) in [
+            (62.0_f32, 32.0_f32, 11.0_f32),
+            (108.0_f32, 42.0_f32, 9.5_f32),
+            (152.0_f32, 32.0_f32, 12.0_f32),
+            (194.0_f32, 52.0_f32, 10.0_f32),
+            (226.0_f32, 65.0_f32, 8.5_f32),
+        ] {
+            self.draw_blossom(
+                painter,
+                Pos2::new(rect.min.x + bx, rect.min.y + by),
+                r,
+                is_kyoto,
+            );
+        }
+
+        let right_branch = vec![
+            Pos2::new(rect.max.x + 10.0, rect.min.y + 18.0),
+            Pos2::new(rect.max.x - 90.0, rect.min.y + 44.0),
+            Pos2::new(rect.max.x - 168.0, rect.min.y + 72.0),
+        ];
+        painter.add(Shape::line(right_branch, Stroke::new(4.2_f32, branch_color)));
+        for (bx, by, r) in [
+            (58.0_f32, 36.0_f32, 10.5_f32),
+            (108.0_f32, 48.0_f32, 12.0_f32),
+            (156.0_f32, 66.0_f32, 9.5_f32),
+            (182.0_f32, 78.0_f32, 8.0_f32),
+        ] {
+            self.draw_blossom(
+                painter,
+                Pos2::new(rect.max.x - bx, rect.min.y + by),
+                r,
+                is_kyoto,
+            );
+        }
+
+        // 7. Pétalos de sakura flotando suavemente
+        let t = self.started_at.elapsed().as_secs_f32();
+        for petal in &self.petals {
+            let y_norm = (petal.y_offset + t * petal.speed_y) % 1.12 - 0.06;
+            let py = rect.min.y + y_norm * h;
+            let px = rect.min.x
+                + petal.x_frac * w
+                + (t * petal.sway_freq + petal.phase).sin() * petal.sway_amp;
+            let angle = t * petal.rot_speed + petal.phase;
+            let (sin_a, cos_a) = angle.sin_cos();
+            let s = petal.size;
+            let pts = [
+                Vec2::new(0.0, -s),
+                Vec2::new(s * 0.62, 0.0),
+                Vec2::new(0.0, s * 0.88),
+                Vec2::new(-s * 0.62, 0.0),
+            ];
+            let poly: Vec<Pos2> = pts
+                .iter()
+                .map(|v| {
+                    Pos2::new(
+                        px + v.x * cos_a - v.y * sin_a,
+                        py + v.x * sin_a + v.y * cos_a,
+                    )
+                })
+                .collect();
+
+            let color = match (is_kyoto, petal.tint) {
+                (true, 0) => Color32::from_rgba_unmultiplied(255, 178, 206, 155),
+                (true, 1) => Color32::from_rgba_unmultiplied(248, 146, 184, 135),
+                (true, _) => Color32::from_rgba_unmultiplied(255, 226, 236, 140),
+                (false, 0) => Color32::from_rgba_unmultiplied(244, 142, 168, 165),
+                (false, 1) => Color32::from_rgba_unmultiplied(252, 182, 200, 175),
+                (false, _) => Color32::from_rgba_unmultiplied(234, 108, 136, 140),
+            };
+            painter.add(Shape::convex_polygon(poly, color, Stroke::NONE));
+        }
+    }
+
     fn draw_logo_badge(&self, ui: &mut egui::Ui, p: &Palette) {
-        let size = 34.0_f32;
+        let size = 36.0_f32;
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
         let painter = ui.painter_at(rect);
+
+        if self.theme.is_japanese() {
+            // Sello Hanko bermellón con borde dorado y puerta Torii
+            painter.rect_filled(rect, 7.0_f32, p.accent);
+            painter.rect_stroke(rect.shrink(1.5), 6.0_f32, Stroke::new(1.6_f32, p.gold_accent));
+
+            let white = Color32::from_rgb(255, 248, 244);
+            let cx = rect.center().x;
+            // Viga superior
+            painter.rect_filled(
+                Rect::from_center_size(Pos2::new(cx, rect.min.y + 11.0), Vec2::new(22.0, 3.2)),
+                1.0_f32,
+                white,
+            );
+            // Viga media
+            painter.rect_filled(
+                Rect::from_center_size(Pos2::new(cx, rect.min.y + 16.5), Vec2::new(16.0, 2.2)),
+                0.8_f32,
+                white,
+            );
+            // Dos pilares
+            for dx in [-5.8_f32, 5.8_f32] {
+                painter.rect_filled(
+                    Rect::from_center_size(Pos2::new(cx + dx, rect.min.y + 20.5), Vec2::new(2.8, 15.0)),
+                    0.8_f32,
+                    white,
+                );
+            }
+            return;
+        }
+
+        // Logo geométrico estándar 3x3
         painter.rect_filled(rect, 8.0_f32, p.accent);
-        let pad = 6.0_f32;
-        let inner = rect.shrink(pad);
+        let inner = rect.shrink(6.0_f32);
         let step = inner.width() / 3.0;
         for r in 0..3 {
             for c in 0..3 {
@@ -605,13 +1064,13 @@ impl SudokuApp {
 
     fn draw_header(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, p: &Palette) {
         let l = self.lang;
-        Frame::none()
+        let header_resp = Frame::none()
             .fill(p.card_bg)
-            .stroke(Stroke::new(1.0_f32, p.card_border))
+            .stroke(Stroke::new(1.2_f32, p.card_border))
             .rounding(Rounding::same(12.0))
             .inner_margin(Margin::symmetric(14.0, 10.0))
             .show(ui, |ui| {
-                // Fila superior: Logo + título + selector idioma + Guía + Tema
+                // Fila superior: Logo + título + selector idioma + Guía + ComboBox de 6 temas
                 ui.horizontal(|ui| {
                     self.draw_logo_badge(ui, p);
                     ui.add_space(6.0);
@@ -664,20 +1123,26 @@ impl SudokuApp {
 
                         ui.add_space(8.0);
 
-                        // Selector de tema
-                        let theme_label = format!(
-                            "{}: {}",
-                            l.theme_prefix(),
-                            l.theme_name(self.theme.code())
-                        );
-                        let theme_btn = egui::Button::new(
-                            RichText::new(theme_label).size(12.0).color(p.text),
-                        )
-                        .fill(p.button_bg)
-                        .rounding(Rounding::same(6.0))
-                        .min_size(Vec2::new(112.0, 26.0));
-                        if ui.add(theme_btn).clicked() {
-                            self.theme = self.theme.next();
+                        // Selector directo de 6 temas
+                        let current_theme_name = l.theme_name(self.theme.code());
+                        let prev_theme = self.theme;
+                        egui::ComboBox::from_id_salt("theme_selector")
+                            .width(152.0)
+                            .selected_text(
+                                RichText::new(format!("{}: {}", l.theme_prefix(), current_theme_name))
+                                    .size(11.5)
+                                    .color(p.text),
+                            )
+                            .show_ui(ui, |ui| {
+                                for t in Theme::ALL {
+                                    ui.selectable_value(
+                                        &mut self.theme,
+                                        t,
+                                        l.theme_name(t.code()),
+                                    );
+                                }
+                            });
+                        if self.theme != prev_theme {
                             self.save_preferences();
                         }
 
@@ -713,7 +1178,8 @@ impl SudokuApp {
                         let active = self.game.difficulty == diff;
                         let fill = if active { p.accent } else { p.button_bg };
                         let text_color = if active { p.accent_text } else { p.text };
-                        let label = format!("{} {}", difficulty_stars(diff), l.difficulty_name(diff));
+                        let label =
+                            format!("{} {}", difficulty_stars(diff), l.difficulty_name(diff));
                         let btn = egui::Button::new(
                             RichText::new(label)
                                 .size(12.5)
@@ -754,6 +1220,16 @@ impl SudokuApp {
                     });
                 });
             });
+
+        // Franja superior de laca dorada/bermellón en temas japoneses
+        if self.theme.is_japanese() {
+            let r = header_resp.response.rect;
+            let bar = Rect::from_min_max(
+                Pos2::new(r.min.x + 12.0, r.min.y),
+                Pos2::new(r.max.x - 12.0, r.min.y + 3.0),
+            );
+            ui.painter().rect_filled(bar, 1.5_f32, p.card_top_bar);
+        }
     }
 
     fn draw_board(&mut self, ui: &mut egui::Ui, p: &Palette) {
@@ -775,19 +1251,19 @@ impl SudokuApp {
         );
         let cell_size = board_size / 9.0;
 
-        let painter = ui.painter_at(outer_rect.expand(14.0));
+        let painter = ui.painter_at(outer_rect.expand(16.0));
 
         // Sombra suave y halo de acento alrededor del tablero
-        let shadow_rect = board_rect.translate(Vec2::new(0.0, 5.0)).expand(3.0);
+        let shadow_rect = board_rect.translate(Vec2::new(0.0, 6.0)).expand(5.0);
         painter.rect_filled(shadow_rect, 10.0_f32, p.shadow_color);
-        painter.rect_filled(board_rect.expand(4.0), 8.0_f32, p.glow_accent);
+        painter.rect_filled(board_rect.expand(6.0), 8.0_f32, p.glow_accent);
 
         // Etiquetas de filas y columnas
         let label_font = FontId::proportional(13.0);
         for i in 0..9 {
             let col_center = Pos2::new(
                 board_rect.min.x + (i as f32 + 0.5) * cell_size,
-                board_rect.min.y - 12.0,
+                board_rect.min.y - 13.0,
             );
             painter.text(
                 col_center,
@@ -798,7 +1274,7 @@ impl SudokuApp {
             );
 
             let row_center = Pos2::new(
-                board_rect.min.x - 12.0,
+                board_rect.min.x - 13.0,
                 board_rect.min.y + (i as f32 + 0.5) * cell_size,
             );
             painter.text(
@@ -998,8 +1474,26 @@ impl SudokuApp {
             );
         }
 
-        // Borde exterior grueso
+        // Borde exterior (lacado bermellón + oro Kintsugi en temas japoneses)
         painter.rect_stroke(board_rect, 0.0_f32, Stroke::new(3.0_f32, p.thick_line));
+        if self.theme.is_japanese() {
+            let lacquer_rect = board_rect.expand(4.5);
+            painter.rect_stroke(lacquer_rect, 3.0_f32, Stroke::new(2.2_f32, p.accent));
+            let gold_rect = board_rect.expand(7.5);
+            let gs = Stroke::new(2.2_f32, p.gold_accent);
+            let arm = 16.0_f32;
+            // 4 esquinas ornamentales doradas en L
+            let corners = [
+                (gold_rect.left_top(), 1.0_f32, 1.0_f32),
+                (gold_rect.right_top(), -1.0_f32, 1.0_f32),
+                (gold_rect.left_bottom(), 1.0_f32, -1.0_f32),
+                (gold_rect.right_bottom(), -1.0_f32, -1.0_f32),
+            ];
+            for (pt, dx, dy) in corners {
+                painter.line_segment([pt, Pos2::new(pt.x + dx * arm, pt.y)], gs);
+                painter.line_segment([pt, Pos2::new(pt.x, pt.y + dy * arm)], gs);
+            }
+        }
 
         // Pulso animado en la última celda colocada
         if let Some(((pr, pc), t)) = pulse {
@@ -1053,7 +1547,7 @@ impl SudokuApp {
         let card = |ui: &mut egui::Ui, add_contents: &mut dyn FnMut(&mut egui::Ui)| {
             Frame::none()
                 .fill(p.card_bg)
-                .stroke(Stroke::new(1.0_f32, p.card_border))
+                .stroke(Stroke::new(1.1_f32, p.card_border))
                 .rounding(Rounding::same(12.0))
                 .inner_margin(Margin::symmetric(14.0, 12.0))
                 .show(ui, |ui| {
@@ -1468,7 +1962,6 @@ impl SudokuApp {
             .show(ctx, |ui| {
                 ui.set_min_width(480.0);
 
-                // Pestañas
                 ui.horizontal(|ui| {
                     let tabs = [
                         (HelpTab::Rules, l.help_tab_rules()),
@@ -1823,10 +2316,12 @@ impl eframe::App for SudokuApp {
         self.apply_theme_visuals(ctx, &p);
         self.handle_keyboard(ctx);
 
-        let animating =
+        let fast_anim =
             self.pulse_anim.is_some() || self.unit_anim.is_some() || self.confetti.is_some();
-        if animating {
+        if fast_anim {
             ctx.request_repaint();
+        } else if self.theme.is_japanese() {
+            ctx.request_repaint_after(Duration::from_millis(33));
         } else if self.game.status == GameStatus::Playing && !self.game.paused {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
@@ -1870,11 +2365,16 @@ impl eframe::App for SudokuApp {
                     .inner_margin(Margin::symmetric(16.0, 12.0)),
             )
             .show(ctx, |ui| {
+                if self.theme.is_japanese() {
+                    let bg_rect = ui.max_rect().expand(16.0);
+                    self.draw_japanese_backdrop(ui.painter(), bg_rect);
+                }
+
                 self.draw_header(ctx, ui, &p);
                 ui.add_space(12.0);
 
                 ui.horizontal_top(|ui| {
-                    ui.allocate_ui(Vec2::new(550.0, ui.available_height()), |ui| {
+                    ui.allocate_ui(Vec2::new(552.0, ui.available_height()), |ui| {
                         self.draw_board(ui, &p);
                     });
                     ui.add_space(14.0);

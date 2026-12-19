@@ -31,7 +31,7 @@ impl Default for StatsStore {
             hard: DifficultyStats::default(),
             expert: DifficultyStats::default(),
             pref_language: String::from("ES"),
-            pref_theme: String::from("dark"),
+            pref_theme: String::from("sakura"),
         }
     }
 }

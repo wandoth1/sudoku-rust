@@ -72,23 +72,31 @@ impl Language {
 
     pub fn theme_name(&self, theme_code: &str) -> &'static str {
         match (self, theme_code) {
+            (Language::Es, "sakura") => "★ Sakura (Japón)",
+            (Language::Es, "kyoto") => "★ Kioto (Noche)",
             (Language::Es, "dark") => "Noche",
             (Language::Es, "light") => "Claro",
             (Language::Es, "sepia") => "Sepia",
             (Language::Es, "emerald") => "Esmeralda",
+            (Language::En, "sakura") => "★ Sakura (Japan)",
+            (Language::En, "kyoto") => "★ Kyoto (Night)",
             (Language::En, "dark") => "Midnight",
             (Language::En, "light") => "Light",
             (Language::En, "sepia") => "Sepia",
             (Language::En, "emerald") => "Emerald",
+            (Language::Fr, "sakura") => "★ Sakura (Japon)",
+            (Language::Fr, "kyoto") => "★ Kyoto (Nuit)",
             (Language::Fr, "dark") => "Nuit",
             (Language::Fr, "light") => "Clair",
             (Language::Fr, "sepia") => "Sépia",
             (Language::Fr, "emerald") => "Émeraude",
+            (Language::Pt, "sakura") => "★ Sakura (Japão)",
+            (Language::Pt, "kyoto") => "★ Quioto (Noite)",
             (Language::Pt, "dark") => "Noite",
             (Language::Pt, "light") => "Claro",
             (Language::Pt, "sepia") => "Sépia",
             (Language::Pt, "emerald") => "Esmeralda",
-            _ => "Noche",
+            _ => "★ Sakura (Japón)",
         }
     }
 
@@ -904,7 +912,7 @@ mod tests {
             for diff in [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard, Difficulty::Expert] {
                 assert!(!lang.difficulty_name(diff).is_empty());
             }
-            for code in ["dark", "light", "sepia", "emerald"] {
+            for code in ["sakura", "kyoto", "dark", "light", "sepia", "emerald"] {
                 assert!(!lang.theme_name(code).is_empty());
             }
             for ev in &events {
