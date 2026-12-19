@@ -1,0 +1,9 @@
+[package]
+name = "sudoku-rust"
+version = "0.1.0"
+edition = "2021"
+description = "Juego de Sudoku interactivo en terminal desarrollado en Rust"
+license = "MIT"
+
+[dependencies]
+crossterm = "0.28"
