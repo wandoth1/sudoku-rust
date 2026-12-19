@@ -5,7 +5,8 @@ use eframe::egui::{
     RichText, Rounding, Sense, Shape, Stroke, Vec2,
 };
 
-use sudoku_rust::game::{CompletedUnits, Game, GameStatus};
+use sudoku_rust::audio::{AudioEngine, MusicTrack, SfxKind};
+use sudoku_rust::game::{CompletedUnits, Game, GameStatus, StatusEvent};
 use sudoku_rust::generator::Difficulty;
 use sudoku_rust::i18n::{
     format_status, format_tutor_suggestion, format_tutorial_feedback, Language,
@@ -469,6 +470,11 @@ pub struct SudokuApp {
     show_academy_modal: bool,
     tutorial: TutorialSession,
     active_tutor: Option<TutorSuggestion>,
+    audio: AudioEngine,
+    music_track: MusicTrack,
+    music_enabled: bool,
+    music_volume: u8,
+    sfx_enabled: bool,
     show_victory_modal: bool,
     victory_recorded: bool,
     new_best_record: bool,
@@ -491,6 +497,16 @@ impl SudokuApp {
         let stats = StatsStore::load_from_path(&StatsStore::default_path());
         let lang = Language::from_code(&stats.pref_language).unwrap_or(Language::Es);
         let theme = Theme::from_code(&stats.pref_theme);
+        let music_track = MusicTrack::from_code(&stats.pref_music_track);
+        let music_enabled = stats.pref_music_enabled;
+        let music_volume = stats.pref_music_volume.min(100);
+        let sfx_enabled = stats.pref_sfx_enabled;
+        let audio = AudioEngine::new(
+            music_track,
+            music_enabled,
+            music_volume as f32 / 100.0,
+            sfx_enabled,
+        );
         let seed = Rng::from_time().next_u64();
         Self {
             game: Game::new(Difficulty::Medium, seed),
@@ -503,6 +519,11 @@ impl SudokuApp {
             show_academy_modal: false,
             tutorial: TutorialSession::new(),
             active_tutor: None,
+            audio,
+            music_track,
+            music_enabled,
+            music_volume,
+            sfx_enabled,
             show_victory_modal: false,
             victory_recorded: false,
             new_best_record: false,
@@ -518,13 +539,45 @@ impl SudokuApp {
     fn save_preferences(&mut self) {
         self.stats.pref_language = self.lang.code().to_string();
         self.stats.pref_theme = self.theme.code().to_string();
+        self.stats.pref_music_track = self.music_track.code().to_string();
+        self.stats.pref_music_enabled = self.music_enabled;
+        self.stats.pref_music_volume = self.music_volume;
+        self.stats.pref_sfx_enabled = self.sfx_enabled;
         let _ = self.stats.save_to_path(&StatsStore::default_path());
+    }
+
+    fn toggle_music(&mut self) {
+        self.music_enabled = !self.music_enabled;
+        self.audio.set_enabled(self.music_enabled);
+        self.save_preferences();
+    }
+
+    fn set_music_track(&mut self, track: MusicTrack) {
+        self.music_track = track;
+        self.audio.set_track(track);
+        self.save_preferences();
+    }
+
+    fn play_event_sfx(&self) {
+        match self.game.status_event {
+            StatusEvent::PlacedDigit { .. } | StatusEvent::HintPlaced { .. } => {
+                self.audio.play_sfx(SfxKind::PlaceDigit);
+            }
+            StatusEvent::NoteToggled { .. } => self.audio.play_sfx(SfxKind::NoteToggle),
+            StatusEvent::WrongDigit { .. } | StatusEvent::ConflictDigit { .. } => {
+                self.audio.play_sfx(SfxKind::Error);
+            }
+            StatusEvent::UnitCompleted { .. } => self.audio.play_sfx(SfxKind::UnitComplete),
+            StatusEvent::Won => self.audio.play_sfx(SfxKind::Victory),
+            _ => {}
+        }
     }
 
     fn sync_edit_animations(&mut self) {
         if self.game.edit_seq != self.last_seen_edit_seq {
             self.last_seen_edit_seq = self.game.edit_seq;
             self.active_tutor = None;
+            self.play_event_sfx();
             if let Some(cell) = self.game.last_placed_cell {
                 self.pulse_anim = Some((cell, Instant::now()));
             }
@@ -666,6 +719,10 @@ impl SudokuApp {
     }
 
     fn handle_keyboard(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| i.key_pressed(Key::F3)) {
+            self.toggle_music();
+            return;
+        }
         let f1_pressed = ctx.input(|i| i.key_pressed(Key::F1));
         if f1_pressed {
             self.show_academy_modal = false;
@@ -704,8 +761,17 @@ impl SudokuApp {
             });
             if let Some(d) = chosen {
                 if self.tutorial.try_place(d) {
+                    self.audio.play_sfx(SfxKind::UnitComplete);
                     self.stats.mark_lesson_done(self.tutorial.lesson_index());
                     let _ = self.stats.save_to_path(&StatsStore::default_path());
+                } else if matches!(
+                    self.tutorial.feedback,
+                    TutorialFeedback::WrongConflict { .. }
+                        | TutorialFeedback::WrongNotSolution { .. }
+                ) {
+                    self.audio.play_sfx(SfxKind::Error);
+                } else if matches!(self.tutorial.feedback, TutorialFeedback::GoodStep { .. }) {
+                    self.audio.play_sfx(SfxKind::PlaceDigit);
                 }
             }
             return;
@@ -2101,6 +2167,143 @@ impl SudokuApp {
                 RichText::new(l.opt_auto_clean()).size(12.5).color(p.text),
             );
         });
+
+        ui.add_space(10.0);
+
+        // Reproductor de música ambiental + efectos
+        let meter = self.audio.meter_level();
+        let t_vis = self.started_at.elapsed().as_secs_f32();
+        card(ui, &mut |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!("✦ {}", l.music_title()))
+                        .size(12.5)
+                        .strong()
+                        .color(p.accent),
+                );
+                // Visualizador animado de 5 barras
+                let (vis_rect, _) = ui.allocate_exact_size(Vec2::new(34.0, 16.0), Sense::hover());
+                let vis_painter = ui.painter_at(vis_rect);
+                for b in 0..5 {
+                    let wave = if self.music_enabled {
+                        ((t_vis * (4.0 + b as f32 * 1.1) + b as f32 * 1.4).sin() * 0.5 + 0.5)
+                            * (0.35 + meter * 1.8).min(1.0)
+                    } else {
+                        0.12
+                    };
+                    let bh = (wave * 14.0).max(2.0);
+                    let bar = Rect::from_min_max(
+                        Pos2::new(vis_rect.min.x + b as f32 * 6.5, vis_rect.max.y - bh),
+                        Pos2::new(vis_rect.min.x + b as f32 * 6.5 + 4.0, vis_rect.max.y),
+                    );
+                    let col = if self.music_enabled {
+                        if b % 2 == 0 {
+                            p.accent
+                        } else {
+                            p.gold_accent
+                        }
+                    } else {
+                        p.button_disabled_text
+                    };
+                    vis_painter.rect_filled(bar, 1.5_f32, col);
+                }
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("▶").size(11.0).color(p.text))
+                                .fill(p.button_bg)
+                                .min_size(Vec2::new(26.0, 24.0)),
+                        )
+                        .clicked()
+                    {
+                        self.set_music_track(self.music_track.next());
+                    }
+
+                    let play_label = if self.music_enabled { "‖" } else { "●" };
+                    let (play_fill, play_fg) = if self.music_enabled {
+                        (p.accent, p.accent_text)
+                    } else {
+                        (p.button_bg, p.muted_text)
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new(play_label).size(11.0).strong().color(play_fg),
+                            )
+                            .fill(play_fill)
+                            .min_size(Vec2::new(28.0, 24.0)),
+                        )
+                        .on_hover_text("F3")
+                        .clicked()
+                    {
+                        self.toggle_music();
+                    }
+
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("◀").size(11.0).color(p.text))
+                                .fill(p.button_bg)
+                                .min_size(Vec2::new(26.0, 24.0)),
+                        )
+                        .clicked()
+                    {
+                        self.set_music_track(self.music_track.prev());
+                    }
+                });
+            });
+
+            ui.add_space(6.0);
+            let prev_track = self.music_track;
+            egui::ComboBox::from_id_salt("music_track_selector")
+                .width(ui.available_width())
+                .selected_text(
+                    RichText::new(l.track_name(self.music_track))
+                        .size(12.0)
+                        .color(p.text),
+                )
+                .show_ui(ui, |ui| {
+                    for track in MusicTrack::ALL {
+                        ui.selectable_value(
+                            &mut self.music_track,
+                            track,
+                            l.track_name(track),
+                        );
+                    }
+                });
+            if self.music_track != prev_track {
+                self.set_music_track(self.music_track);
+            }
+
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(l.volume_label())
+                        .size(11.5)
+                        .color(p.muted_text),
+                );
+                let vol_resp = ui.add(
+                    egui::Slider::new(&mut self.music_volume, 0..=100)
+                        .suffix("%")
+                        .show_value(true),
+                );
+                if vol_resp.changed() {
+                    self.audio.set_volume(self.music_volume as f32 / 100.0);
+                }
+                if vol_resp.drag_stopped() {
+                    self.save_preferences();
+                }
+
+                let sfx_resp = ui.checkbox(
+                    &mut self.sfx_enabled,
+                    RichText::new(l.sfx_label()).size(11.5).color(p.text),
+                );
+                if sfx_resp.changed() {
+                    self.audio.set_sfx_enabled(self.sfx_enabled);
+                    self.save_preferences();
+                }
+            });
+        });
     }
 
     fn draw_help_diagram(&self, ui: &mut egui::Ui, p: &Palette) {
@@ -2559,6 +2762,8 @@ impl eframe::App for SudokuApp {
             ctx.request_repaint();
         } else if self.theme.is_japanese() {
             ctx.request_repaint_after(Duration::from_millis(33));
+        } else if self.music_enabled {
+            ctx.request_repaint_after(Duration::from_millis(60));
         } else if self.game.status == GameStatus::Playing && !self.game.paused {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
@@ -2616,7 +2821,11 @@ impl eframe::App for SudokuApp {
                     });
                     ui.add_space(14.0);
                     ui.vertical(|ui| {
-                        self.draw_sidebar(ui, &p);
+                        egui::ScrollArea::vertical()
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                self.draw_sidebar(ui, &p);
+                            });
                     });
                 });
             });
@@ -2880,6 +3089,7 @@ impl SudokuApp {
                                     .clicked()
                                     && self.tutorial.try_place(d)
                                 {
+                                    self.audio.play_sfx(SfxKind::UnitComplete);
                                     self.stats.mark_lesson_done(self.tutorial.lesson_index());
                                     let _ = self.stats.save_to_path(&StatsStore::default_path());
                                 }

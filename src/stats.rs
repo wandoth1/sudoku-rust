@@ -22,6 +22,10 @@ pub struct StatsStore {
     pub pref_language: String,
     pub pref_theme: String,
     pub tutorial_completed_mask: u8,
+    pub pref_music_track: String,
+    pub pref_music_enabled: bool,
+    pub pref_music_volume: u8,
+    pub pref_sfx_enabled: bool,
 }
 
 impl Default for StatsStore {
@@ -34,6 +38,10 @@ impl Default for StatsStore {
             pref_language: String::from("ES"),
             pref_theme: String::from("sakura"),
             tutorial_completed_mask: 0,
+            pref_music_track: String::from("sakura_koto"),
+            pref_music_enabled: true,
+            pref_music_volume: 45,
+            pref_sfx_enabled: true,
         }
     }
 }
@@ -111,6 +119,10 @@ impl StatsStore {
             "pref.tutorial_mask={}\n",
             self.tutorial_completed_mask
         ));
+        out.push_str(&format!("pref.music_track={}\n", self.pref_music_track));
+        out.push_str(&format!("pref.music_enabled={}\n", self.pref_music_enabled));
+        out.push_str(&format!("pref.music_volume={}\n", self.pref_music_volume));
+        out.push_str(&format!("pref.sfx_enabled={}\n", self.pref_sfx_enabled));
         let sections = [
             ("easy", &self.easy),
             ("medium", &self.medium),
@@ -154,6 +166,24 @@ impl StatsStore {
                     "tutorial_mask" => {
                         if let Ok(v) = value.trim().parse::<u8>() {
                             store.tutorial_completed_mask = v;
+                        }
+                    }
+                    "music_track" if !value.trim().is_empty() => {
+                        store.pref_music_track = value.trim().to_lowercase();
+                    }
+                    "music_enabled" => {
+                        if let Ok(v) = value.trim().parse::<bool>() {
+                            store.pref_music_enabled = v;
+                        }
+                    }
+                    "music_volume" => {
+                        if let Ok(v) = value.trim().parse::<u8>() {
+                            store.pref_music_volume = v.min(100);
+                        }
+                    }
+                    "sfx_enabled" => {
+                        if let Ok(v) = value.trim().parse::<bool>() {
+                            store.pref_sfx_enabled = v;
                         }
                     }
                     _ => {}
@@ -255,6 +285,10 @@ mod tests {
         let mut store = StatsStore {
             pref_language: String::from("EN"),
             pref_theme: String::from("emerald"),
+            pref_music_track: String::from("forest_animals"),
+            pref_music_enabled: false,
+            pref_music_volume: 70,
+            pref_sfx_enabled: false,
             ..Default::default()
         };
         store.mark_lesson_done(0);

@@ -1,3 +1,4 @@
+use crate::audio::MusicTrack;
 use crate::game::StatusEvent;
 use crate::generator::Difficulty;
 use crate::tutor::{HintReason, TutorSuggestion};
@@ -342,10 +343,64 @@ impl Language {
 
     pub fn shortcuts_bar(&self) -> &'static str {
         match self {
-            Language::Es => "Flechas/WASD mover  ·  1-9 número  ·  M notas  ·  H pista  ·  T tutor  ·  Ctrl+Z/Y  ·  P pausa  ·  F1 guía  ·  F2 aprender",
-            Language::En => "Arrows/WASD move  ·  1-9 digit  ·  M notes  ·  H hint  ·  T tutor  ·  Ctrl+Z/Y  ·  P pause  ·  F1 guide  ·  F2 learn",
-            Language::Fr => "Flèches/WASD bouger  ·  1-9 chiffre  ·  M notes  ·  H indice  ·  T tuteur  ·  Ctrl+Z/Y  ·  P pause  ·  F1 guide  ·  F2 apprendre",
-            Language::Pt => "Setas/WASD mover  ·  1-9 número  ·  M notas  ·  H dica  ·  T tutor  ·  Ctrl+Z/Y  ·  P pausa  ·  F1 guia  ·  F2 aprender",
+            Language::Es => "Flechas/WASD mover  ·  1-9 número  ·  M notas  ·  H pista  ·  T tutor  ·  P pausa  ·  F1 guía  ·  F2 aprender  ·  F3 música",
+            Language::En => "Arrows/WASD move  ·  1-9 digit  ·  M notes  ·  H hint  ·  T tutor  ·  P pause  ·  F1 guide  ·  F2 learn  ·  F3 music",
+            Language::Fr => "Flèches/WASD bouger  ·  1-9 chiffre  ·  M notes  ·  H indice  ·  T tuteur  ·  P pause  ·  F1 guide  ·  F2 apprendre  ·  F3 musique",
+            Language::Pt => "Setas/WASD mover  ·  1-9 número  ·  M notas  ·  H dica  ·  T tutor  ·  P pausa  ·  F1 guia  ·  F2 aprender  ·  F3 música",
+        }
+    }
+
+    pub fn music_title(&self) -> &'static str {
+        match self {
+            Language::Es => "Música",
+            Language::En => "Music",
+            Language::Fr => "Musique",
+            Language::Pt => "Música",
+        }
+    }
+
+    pub fn sfx_label(&self) -> &'static str {
+        match self {
+            Language::Es => "Efectos",
+            Language::En => "SFX",
+            Language::Fr => "Effets",
+            Language::Pt => "Efeitos",
+        }
+    }
+
+    pub fn volume_label(&self) -> &'static str {
+        "Vol."
+    }
+
+    pub fn track_name(&self, track: MusicTrack) -> &'static str {
+        match (self, track) {
+            (Language::Es, MusicTrack::SakuraKoto) => "Jardín de Kioto (Japonés)",
+            (Language::Es, MusicTrack::CalmFocus) => "Concentración suave",
+            (Language::Es, MusicTrack::DeepFocus) => "Concentración máxima",
+            (Language::Es, MusicTrack::ForestAnimals) => "Bosque y animales",
+            (Language::Es, MusicTrack::ZenRain) => "Lluvia en el templo",
+            (Language::Es, MusicTrack::LoFiChill) => "Atardecer Lo-Fi",
+
+            (Language::En, MusicTrack::SakuraKoto) => "Kyoto Garden (Japanese)",
+            (Language::En, MusicTrack::CalmFocus) => "Calm Focus",
+            (Language::En, MusicTrack::DeepFocus) => "Maximum Focus",
+            (Language::En, MusicTrack::ForestAnimals) => "Forest & Animals",
+            (Language::En, MusicTrack::ZenRain) => "Temple Rain",
+            (Language::En, MusicTrack::LoFiChill) => "Sunset Lo-Fi",
+
+            (Language::Fr, MusicTrack::SakuraKoto) => "Jardin de Kyoto (Japonais)",
+            (Language::Fr, MusicTrack::CalmFocus) => "Concentration douce",
+            (Language::Fr, MusicTrack::DeepFocus) => "Concentration maximale",
+            (Language::Fr, MusicTrack::ForestAnimals) => "Forêt et animaux",
+            (Language::Fr, MusicTrack::ZenRain) => "Pluie au temple",
+            (Language::Fr, MusicTrack::LoFiChill) => "Coucher de soleil Lo-Fi",
+
+            (Language::Pt, MusicTrack::SakuraKoto) => "Jardim de Quioto (Japonês)",
+            (Language::Pt, MusicTrack::CalmFocus) => "Concentração suave",
+            (Language::Pt, MusicTrack::DeepFocus) => "Concentração máxima",
+            (Language::Pt, MusicTrack::ForestAnimals) => "Floresta e animais",
+            (Language::Pt, MusicTrack::ZenRain) => "Chuva no templo",
+            (Language::Pt, MusicTrack::LoFiChill) => "Pôr do sol Lo-Fi",
         }
     }
 
@@ -1283,6 +1338,9 @@ mod tests {
             }
             for ev in &events {
                 assert!(!format_status(lang, ev).is_empty());
+            }
+            for track in MusicTrack::ALL {
+                assert!(!lang.track_name(track).is_empty());
             }
         }
     }

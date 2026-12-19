@@ -1,6 +1,6 @@
 [package]
 name = "sudoku-rust"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 description = "Juego de Sudoku de escritorio y terminal desarrollado en Rust"
 license = "MIT"
@@ -17,3 +17,4 @@ path = "src/bin/sudoku_cli/main.rs"
 [dependencies]
 eframe = "0.30"
 crossterm = "0.28"
+cpal = "0.15"
