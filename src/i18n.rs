@@ -1,5 +1,7 @@
 use crate::game::StatusEvent;
 use crate::generator::Difficulty;
+use crate::tutor::{HintReason, TutorSuggestion};
+use crate::tutorial::{LessonKind, TutorialFeedback};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Language {
@@ -340,10 +342,227 @@ impl Language {
 
     pub fn shortcuts_bar(&self) -> &'static str {
         match self {
-            Language::Es => "Flechas/WASD mover  ·  1-9 número  ·  M notas  ·  H pista  ·  Ctrl+Z/Y  ·  P pausa  ·  F1 guía",
-            Language::En => "Arrows/WASD move  ·  1-9 digit  ·  M notes  ·  H hint  ·  Ctrl+Z/Y  ·  P pause  ·  F1 guide",
-            Language::Fr => "Flèches/WASD bouger  ·  1-9 chiffre  ·  M notes  ·  H indice  ·  Ctrl+Z/Y  ·  P pause  ·  F1 guide",
-            Language::Pt => "Setas/WASD mover  ·  1-9 número  ·  M notas  ·  H dica  ·  Ctrl+Z/Y  ·  P pausa  ·  F1 guia",
+            Language::Es => "Flechas/WASD mover  ·  1-9 número  ·  M notas  ·  H pista  ·  T tutor  ·  Ctrl+Z/Y  ·  P pausa  ·  F1 guía  ·  F2 aprender",
+            Language::En => "Arrows/WASD move  ·  1-9 digit  ·  M notes  ·  H hint  ·  T tutor  ·  Ctrl+Z/Y  ·  P pause  ·  F1 guide  ·  F2 learn",
+            Language::Fr => "Flèches/WASD bouger  ·  1-9 chiffre  ·  M notes  ·  H indice  ·  T tuteur  ·  Ctrl+Z/Y  ·  P pause  ·  F1 guide  ·  F2 apprendre",
+            Language::Pt => "Setas/WASD mover  ·  1-9 número  ·  M notas  ·  H dica  ·  T tutor  ·  Ctrl+Z/Y  ·  P pausa  ·  F1 guia  ·  F2 aprender",
+        }
+    }
+
+    pub fn learn_btn(&self) -> &'static str {
+        match self {
+            Language::Es => "★ Aprender",
+            Language::En => "★ Learn",
+            Language::Fr => "★ Apprendre",
+            Language::Pt => "★ Aprender",
+        }
+    }
+
+    pub fn tutor_btn(&self) -> &'static str {
+        match self {
+            Language::Es => "✦ Tutor (T)",
+            Language::En => "✦ Tutor (T)",
+            Language::Fr => "✦ Tuteur (T)",
+            Language::Pt => "✦ Tutor (T)",
+        }
+    }
+
+    pub fn tutor_card_title(&self) -> &'static str {
+        match self {
+            Language::Es => "✦ Modo Tutor",
+            Language::En => "✦ Tutor Mode",
+            Language::Fr => "✦ Mode Tuteur",
+            Language::Pt => "✦ Modo Tutor",
+        }
+    }
+
+    pub fn tutor_apply_btn(&self) -> &'static str {
+        match self {
+            Language::Es => "Aplicar",
+            Language::En => "Apply",
+            Language::Fr => "Appliquer",
+            Language::Pt => "Aplicar",
+        }
+    }
+
+    pub fn academy_title(&self) -> &'static str {
+        match self {
+            Language::Es => "Academia de Sudoku — Aprende paso a paso",
+            Language::En => "Sudoku Academy — Learn Step by Step",
+            Language::Fr => "Académie de Sudoku — Apprendre pas à pas",
+            Language::Pt => "Academia de Sudoku — Aprenda passo a passo",
+        }
+    }
+
+    pub fn academy_progress(&self, idx: usize, total: usize) -> String {
+        match self {
+            Language::Es => format!("Lección {} de {}", idx + 1, total),
+            Language::En => format!("Lesson {} of {}", idx + 1, total),
+            Language::Fr => format!("Leçon {} sur {}", idx + 1, total),
+            Language::Pt => format!("Lição {} de {}", idx + 1, total),
+        }
+    }
+
+    pub fn academy_prev_btn(&self) -> &'static str {
+        match self {
+            Language::Es => "◀ Anterior",
+            Language::En => "◀ Previous",
+            Language::Fr => "◀ Précédent",
+            Language::Pt => "◀ Anterior",
+        }
+    }
+
+    pub fn academy_next_btn(&self) -> &'static str {
+        match self {
+            Language::Es => "Siguiente ▶",
+            Language::En => "Next ▶",
+            Language::Fr => "Suivant ▶",
+            Language::Pt => "Próximo ▶",
+        }
+    }
+
+    pub fn academy_reset_btn(&self) -> &'static str {
+        match self {
+            Language::Es => "↺ Reiniciar",
+            Language::En => "↺ Reset",
+            Language::Fr => "↺ Réinitialiser",
+            Language::Pt => "↺ Reiniciar",
+        }
+    }
+
+    pub fn academy_close_btn(&self) -> &'static str {
+        match self {
+            Language::Es => "Cerrar",
+            Language::En => "Close",
+            Language::Fr => "Fermer",
+            Language::Pt => "Fechar",
+        }
+    }
+
+    pub fn academy_start_easy_btn(&self) -> &'static str {
+        match self {
+            Language::Es => "★ ¡Empezar partida Fácil!",
+            Language::En => "★ Start Easy Game!",
+            Language::Fr => "★ Lancer une partie Facile !",
+            Language::Pt => "★ Começar jogo Fácil!",
+        }
+    }
+
+    pub fn academy_graduated_banner(&self) -> &'static str {
+        match self {
+            Language::Es => "★ ¡Completaste las 5 lecciones! Ya sabes jugar al Sudoku.",
+            Language::En => "★ You completed all 5 lessons! You are ready to play.",
+            Language::Fr => "★ Les 5 leçons sont terminées ! Vous êtes prêt à jouer.",
+            Language::Pt => "★ Você concluiu as 5 lições! Já pode jogar Sudoku.",
+        }
+    }
+
+    pub fn academy_lesson_copy(&self, kind: LessonKind) -> (&'static str, &'static str, &'static str) {
+        match (self, kind) {
+            (Language::Es, LessonKind::LastInRow) => (
+                "1. Último número en una fila",
+                "En cada fila deben aparecer los números del 1 al 9 sin repetir. La fila 1 ya tiene 8 números distintos.",
+                "Mira qué número falta y colócalo en la casilla marcada.",
+            ),
+            (Language::En, LessonKind::LastInRow) => (
+                "1. Last Number in a Row",
+                "Every row must contain digits 1 through 9 with no duplicates. Row 1 already has 8 distinct digits.",
+                "Find the missing digit and place it in the highlighted cell.",
+            ),
+            (Language::Fr, LessonKind::LastInRow) => (
+                "1. Dernier chiffre d'une ligne",
+                "Chaque ligne doit contenir les chiffres de 1 à 9 sans doublon. La ligne 1 possède déjà 8 chiffres.",
+                "Trouvez le chiffre manquant et placez-le dans la case surlignée.",
+            ),
+            (Language::Pt, LessonKind::LastInRow) => (
+                "1. Último número em uma linha",
+                "Cada linha deve conter os números de 1 a 9 sem repetir. A linha 1 já tem 8 dígitos diferentes.",
+                "Descubra qual número falta e coloque-o na célula destacada.",
+            ),
+
+            (Language::Es, LessonKind::LastInBox) => (
+                "2. Último número en una caja 3×3",
+                "La misma regla se aplica a cada bloque 3×3. El bloque central ya contiene 8 números del 1 al 9.",
+                "Encuentra el único dígito que falta y completa la caja.",
+            ),
+            (Language::En, LessonKind::LastInBox) => (
+                "2. Last Number in a 3×3 Box",
+                "The same rule applies to each 3×3 box. The center box already contains 8 digits from 1 to 9.",
+                "Find the single missing digit to complete the box.",
+            ),
+            (Language::Fr, LessonKind::LastInBox) => (
+                "2. Dernier chiffre d'une région 3×3",
+                "La même règle s'applique à chaque bloc 3×3. La région centrale contient déjà 8 chiffres.",
+                "Trouvez l'unique chiffre manquant pour compléter le bloc.",
+            ),
+            (Language::Pt, LessonKind::LastInBox) => (
+                "2. Último número em uma caixa 3×3",
+                "A mesma regra vale para cada bloco 3×3. O bloco central já tem 8 números de 1 a 9.",
+                "Encontre o único dígito que falta para completar a caixa.",
+            ),
+
+            (Language::Es, LessonKind::CrossHatching) => (
+                "3. Descarte cruzado (Cross-Hatching)",
+                "Queremos colocar el 9 en la caja superior izquierda. Los 9 de afuera (resaltados) bloquean las casillas marcadas con ×.",
+                "Solo queda una casilla libre sin bloquear. ¡Coloca el 9 ahí!",
+            ),
+            (Language::En, LessonKind::CrossHatching) => (
+                "3. Cross-Hatching",
+                "We want to place 9 in the top-left 3×3 box. The highlighted 9s outside block the cells marked with ×.",
+                "Only one unblocked cell remains. Place 9 there!",
+            ),
+            (Language::Fr, LessonKind::CrossHatching) => (
+                "3. Élimination croisée",
+                "Nous voulons placer le 9 dans la région en haut à gauche. Les 9 extérieurs bloquent les cases marquées ×.",
+                "Une seule case reste disponible. Placez-y le 9 !",
+            ),
+            (Language::Pt, LessonKind::CrossHatching) => (
+                "3. Eliminação cruzada",
+                "Queremos colocar o 9 na caixa superior esquerda. Os 9 externos bloqueiam as células marcadas com ×.",
+                "Só resta uma célula livre. Coloque o 9 ali!",
+            ),
+
+            (Language::Es, LessonKind::NakedSingle) => (
+                "4. Candidato único",
+                "Mira la casilla central: entre su fila y su columna ya aparecen los dígitos 1, 2, 3, 4, 6, 7, 8 y 9.",
+                "Solo hay un número posible en todo el 1–9. ¿Cuál es?",
+            ),
+            (Language::En, LessonKind::NakedSingle) => (
+                "4. Naked Single",
+                "Look at the center cell: its row and column already contain 1, 2, 3, 4, 6, 7, 8, and 9.",
+                "Only one digit from 1–9 is still legal here. Which one?",
+            ),
+            (Language::Fr, LessonKind::NakedSingle) => (
+                "4. Candidat unique",
+                "Observez la case centrale : sa ligne et sa colonne contiennent déjà 1, 2, 3, 4, 6, 7, 8 et 9.",
+                "Un seul chiffre de 1 à 9 est encore possible. Lequel ?",
+            ),
+            (Language::Pt, LessonKind::NakedSingle) => (
+                "4. Candidato único",
+                "Observe a célula central: sua linha e coluna já contêm 1, 2, 3, 4, 6, 7, 8 e 9.",
+                "Apenas um número de 1 a 9 é permitido aqui. Qual é?",
+            ),
+
+            (Language::Es, LessonKind::NotesChain) => (
+                "5. Notas y reacción en cadena",
+                "En la fila 1 faltan el 3 y el 8. El 3 de la columna 6 impide poner un 3 en (F1, C6), así que allí solo va el 8.",
+                "Coloca primero el 8 y observa cómo se limpia la nota para resolver la siguiente casilla.",
+            ),
+            (Language::En, LessonKind::NotesChain) => (
+                "5. Notes & Chain Reaction",
+                "Row 1 only needs 3 and 8. The 3 in column 6 blocks 3 at (R1, C6), forcing 8 there.",
+                "Place 8 first and watch the pencil notes clear to unlock the next cell.",
+            ),
+            (Language::Fr, LessonKind::NotesChain) => (
+                "5. Notes et réaction en chaîne",
+                "La ligne 1 n'a plus besoin que du 3 et du 8. Le 3 en colonne 6 bloque le 3 en (L1, C6), donc c'est un 8.",
+                "Placez d'abord le 8 et voyez la note s'effacer pour débloquer la case suivante.",
+            ),
+            (Language::Pt, LessonKind::NotesChain) => (
+                "5. Notas e reação em cadeia",
+                "A linha 1 só precisa do 3 e do 8. O 3 na coluna 6 impede o 3 em (L1, C6), forçando o 8 lá.",
+                "Coloque o 8 primeiro e veja as notas limparem para liberar a próxima célula.",
+            ),
         }
     }
 
@@ -888,6 +1107,116 @@ pub fn format_status(lang: Language, event: &StatusEvent) -> String {
     }
 }
 
+pub fn format_tutorial_feedback(lang: Language, fb: &TutorialFeedback) -> String {
+    match (lang, *fb) {
+        (Language::Es, TutorialFeedback::Prompt) => "Selecciona la casilla objetivo y pulsa el número correcto (1–9).".into(),
+        (Language::En, TutorialFeedback::Prompt) => "Select the target cell and press the right digit (1–9).".into(),
+        (Language::Fr, TutorialFeedback::Prompt) => "Sélectionnez la case cible et choisissez le bon chiffre (1–9).".into(),
+        (Language::Pt, TutorialFeedback::Prompt) => "Selecione a célula alvo e escolha o número correto (1–9).".into(),
+
+        (Language::Es, TutorialFeedback::WrongCellSelected) => "Esa casilla ya es fija. Elige la casilla resaltada con borde dorado.".into(),
+        (Language::En, TutorialFeedback::WrongCellSelected) => "That cell is locked. Pick the highlighted target cell.".into(),
+        (Language::Fr, TutorialFeedback::WrongCellSelected) => "Cette case est fixe. Choisissez la case cible surlignée.".into(),
+        (Language::Pt, TutorialFeedback::WrongCellSelected) => "Essa célula é fixa. Escolha a célula alvo destacada.".into(),
+
+        (Language::Es, TutorialFeedback::WrongConflict { digit, conflict_r, conflict_c }) => {
+            format!("El {digit} no vale: choca con el {digit} en (F{}, C{}).", conflict_r + 1, conflict_c + 1)
+        }
+        (Language::En, TutorialFeedback::WrongConflict { digit, conflict_r, conflict_c }) => {
+            format!("{digit} conflicts with the existing {digit} at (R{}, C{}).", conflict_r + 1, conflict_c + 1)
+        }
+        (Language::Fr, TutorialFeedback::WrongConflict { digit, conflict_r, conflict_c }) => {
+            format!("Le {digit} est en conflit avec celui en (L{}, C{}).", conflict_r + 1, conflict_c + 1)
+        }
+        (Language::Pt, TutorialFeedback::WrongConflict { digit, conflict_r, conflict_c }) => {
+            format!("O {digit} entra em conflito com o {digit} em (L{}, C{}).", conflict_r + 1, conflict_c + 1)
+        }
+
+        (Language::Es, TutorialFeedback::WrongNotSolution { digit }) => {
+            format!("El {digit} no choca ahora, pero no es el número lógico para esta lección. ¡Observa las pistas!")
+        }
+        (Language::En, TutorialFeedback::WrongNotSolution { digit }) => {
+            format!("{digit} doesn't clash right now, but it's not the forced logical choice. Check the clues!")
+        }
+        (Language::Fr, TutorialFeedback::WrongNotSolution { digit }) => {
+            format!("Le {digit} ne choque pas encore, mais ce n'est pas le choix logique. Regardez les indices !")
+        }
+        (Language::Pt, TutorialFeedback::WrongNotSolution { digit }) => {
+            format!("O {digit} não conflita agora, mas não é a escolha lógica desta lição. Observe as pistas!")
+        }
+
+        (Language::Es, TutorialFeedback::GoodStep { digit, remaining }) => {
+            format!("✓ ¡Bien hecho! Colocado el {digit}. Faltan {remaining} paso(s): mira las notas actualizadas.")
+        }
+        (Language::En, TutorialFeedback::GoodStep { digit, remaining }) => {
+            format!("✓ Nice! Placed {digit}. {remaining} step(s) left: check the updated notes.")
+        }
+        (Language::Fr, TutorialFeedback::GoodStep { digit, remaining }) => {
+            format!("✓ Bien joué ! {digit} placé. Encore {remaining} étape(s) : regardez les notes.")
+        }
+        (Language::Pt, TutorialFeedback::GoodStep { digit, remaining }) => {
+            format!("✓ Muito bem! Colocado {digit}. Falta(m) {remaining} passo(s): veja as notas.")
+        }
+
+        (Language::Es, TutorialFeedback::LessonComplete) => "★ ¡Lección completada! Excelente trabajo.".into(),
+        (Language::En, TutorialFeedback::LessonComplete) => "★ Lesson complete! Great job.".into(),
+        (Language::Fr, TutorialFeedback::LessonComplete) => "★ Leçon terminée ! Excellent travail.".into(),
+        (Language::Pt, TutorialFeedback::LessonComplete) => "★ Lição concluída! Excelente trabalho.".into(),
+    }
+}
+
+pub fn format_tutor_suggestion(lang: Language, sug: &TutorSuggestion) -> String {
+    let r = sug.row + 1;
+    let c = sug.col + 1;
+    let d = sug.digit;
+    match (lang, sug.reason) {
+        (Language::Es, HintReason::FixMistake) => format!("Primero corrige (F{r}, C{c}): ese número no coincide con la solución."),
+        (Language::En, HintReason::FixMistake) => format!("Fix (R{r}, C{c}) first: that digit does not match the solution."),
+        (Language::Fr, HintReason::FixMistake) => format!("Corrigez d'abord (L{r}, C{c}) : ce chiffre ne correspond pas."),
+        (Language::Pt, HintReason::FixMistake) => format!("Corrija primeiro (L{r}, C{c}): esse número não corresponde à solução."),
+
+        (Language::Es, HintReason::LastInRow { row }) => format!("Fila {} casi completa: solo falta el {d} en (F{r}, C{c}).", row + 1),
+        (Language::En, HintReason::LastInRow { row }) => format!("Row {} is almost full: only {d} fits at (R{r}, C{c}).", row + 1),
+        (Language::Fr, HintReason::LastInRow { row }) => format!("Ligne {} presque pleine : seul le {d} manque en (L{r}, C{c}).", row + 1),
+        (Language::Pt, HintReason::LastInRow { row }) => format!("Linha {} quase cheia: só falta o {d} em (L{r}, C{c}).", row + 1),
+
+        (Language::Es, HintReason::LastInCol { col }) => format!("Columna {} casi completa: solo falta el {d} en (F{r}, C{c}).", col + 1),
+        (Language::En, HintReason::LastInCol { col }) => format!("Column {} is almost full: only {d} fits at (R{r}, C{c}).", col + 1),
+        (Language::Fr, HintReason::LastInCol { col }) => format!("Colonne {} presque pleine : seul le {d} manque en (L{r}, C{c}).", col + 1),
+        (Language::Pt, HintReason::LastInCol { col }) => format!("Coluna {} quase cheia: só falta o {d} em (L{r}, C{c}).", col + 1),
+
+        (Language::Es, HintReason::LastInBox { .. }) => format!("Caja 3×3 casi completa: el único número que falta es {d} en (F{r}, C{c})."),
+        (Language::En, HintReason::LastInBox { .. }) => format!("3×3 box is almost full: the only missing digit is {d} at (R{r}, C{c})."),
+        (Language::Fr, HintReason::LastInBox { .. }) => format!("Région 3×3 presque pleine : seul le {d} manque en (L{r}, C{c})."),
+        (Language::Pt, HintReason::LastInBox { .. }) => format!("Caixa 3×3 quase cheia: o único número que falta é {d} em (L{r}, C{c})."),
+
+        (Language::Es, HintReason::NakedSingle) => format!("Candidato único en (F{r}, C{c}): por fila, columna y caja solo cabe el {d}."),
+        (Language::En, HintReason::NakedSingle) => format!("Naked single at (R{r}, C{c}): only {d} is legally allowed here."),
+        (Language::Fr, HintReason::NakedSingle) => format!("Candidat unique en (L{r}, C{c}) : seul le {d} est valide ici."),
+        (Language::Pt, HintReason::NakedSingle) => format!("Candidato único em (L{r}, C{c}): apenas o {d} é permitido aqui."),
+
+        (Language::Es, HintReason::HiddenSingleBox { .. }) => format!("En esta caja 3×3, el {d} solo puede ir en (F{r}, C{c}) (descarte cruzado)."),
+        (Language::En, HintReason::HiddenSingleBox { .. }) => format!("In this 3×3 box, {d} can only go at (R{r}, C{c}) (cross-hatching)."),
+        (Language::Fr, HintReason::HiddenSingleBox { .. }) => format!("Dans ce bloc 3×3, le {d} ne peut aller qu'en (L{r}, C{c})."),
+        (Language::Pt, HintReason::HiddenSingleBox { .. }) => format!("Nesta caixa 3×3, o {d} só pode ir em (L{r}, C{c})."),
+
+        (Language::Es, HintReason::HiddenSingleRow { row }) => format!("En la fila {}, el único hueco válido para el {d} es (F{r}, C{c}).", row + 1),
+        (Language::En, HintReason::HiddenSingleRow { row }) => format!("In row {}, the only valid spot for {d} is (R{r}, C{c}).", row + 1),
+        (Language::Fr, HintReason::HiddenSingleRow { row }) => format!("Sur la ligne {}, la seule place pour le {d} est (L{r}, C{c}).", row + 1),
+        (Language::Pt, HintReason::HiddenSingleRow { row }) => format!("Na linha {}, o único lugar válido para o {d} é (L{r}, C{c}).", row + 1),
+
+        (Language::Es, HintReason::HiddenSingleCol { col }) => format!("En la columna {}, el único hueco válido para el {d} es (F{r}, C{c}).", col + 1),
+        (Language::En, HintReason::HiddenSingleCol { col }) => format!("In column {}, the only valid spot for {d} is (R{r}, C{c}).", col + 1),
+        (Language::Fr, HintReason::HiddenSingleCol { col }) => format!("Sur la colonne {}, la seule place pour le {d} est (L{r}, C{c}).", col + 1),
+        (Language::Pt, HintReason::HiddenSingleCol { col }) => format!("Na coluna {}, o único lugar válido para o {d} é (L{r}, C{c}).", col + 1),
+
+        (Language::Es, HintReason::AdvancedStep) => format!("Paso avanzado: prueba colocando {d} en (F{r}, C{c})."),
+        (Language::En, HintReason::AdvancedStep) => format!("Advanced step: try placing {d} at (R{r}, C{c})."),
+        (Language::Fr, HintReason::AdvancedStep) => format!("Étape avancée : essayez de placer {d} en (L{r}, C{c})."),
+        (Language::Pt, HintReason::AdvancedStep) => format!("Passo avançado: tente colocar {d} em (L{r}, C{c})."),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -898,6 +1227,43 @@ mod tests {
             assert_eq!(Language::from_code(lang.code()), Some(lang));
         }
         assert_eq!(Language::from_code("zz"), None);
+    }
+
+    #[test]
+    fn all_lessons_and_tutor_reasons_translated() {
+        let kinds = [
+            LessonKind::LastInRow,
+            LessonKind::LastInBox,
+            LessonKind::CrossHatching,
+            LessonKind::NakedSingle,
+            LessonKind::NotesChain,
+        ];
+        let reasons = [
+            HintReason::FixMistake,
+            HintReason::LastInRow { row: 0 },
+            HintReason::LastInCol { col: 1 },
+            HintReason::LastInBox { box_r: 0, box_c: 0 },
+            HintReason::NakedSingle,
+            HintReason::HiddenSingleBox { box_r: 1, box_c: 1 },
+            HintReason::HiddenSingleRow { row: 2 },
+            HintReason::HiddenSingleCol { col: 3 },
+            HintReason::AdvancedStep,
+        ];
+        for lang in Language::ALL {
+            for kind in kinds {
+                let (t, b, g) = lang.academy_lesson_copy(kind);
+                assert!(!t.is_empty() && !b.is_empty() && !g.is_empty());
+            }
+            for reason in reasons {
+                let sug = TutorSuggestion {
+                    row: 0,
+                    col: 0,
+                    digit: 5,
+                    reason,
+                };
+                assert!(!format_tutor_suggestion(lang, &sug).is_empty());
+            }
+        }
     }
 
     #[test]

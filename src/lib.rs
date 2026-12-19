@@ -5,3 +5,5 @@ pub mod i18n;
 pub mod rng;
 pub mod solver;
 pub mod stats;
+pub mod tutor;
+pub mod tutorial;

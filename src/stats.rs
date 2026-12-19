@@ -21,6 +21,7 @@ pub struct StatsStore {
     pub expert: DifficultyStats,
     pub pref_language: String,
     pub pref_theme: String,
+    pub tutorial_completed_mask: u8,
 }
 
 impl Default for StatsStore {
@@ -32,6 +33,7 @@ impl Default for StatsStore {
             expert: DifficultyStats::default(),
             pref_language: String::from("ES"),
             pref_theme: String::from("sakura"),
+            tutorial_completed_mask: 0,
         }
     }
 }
@@ -45,6 +47,20 @@ impl StatsStore {
             }
         }
         PathBuf::from("sudoku_stats.txt")
+    }
+
+    pub fn mark_lesson_done(&mut self, index: usize) {
+        if index < 8 {
+            self.tutorial_completed_mask |= 1u8 << index;
+        }
+    }
+
+    pub fn is_lesson_done(&self, index: usize) -> bool {
+        index < 8 && (self.tutorial_completed_mask & (1u8 << index)) != 0
+    }
+
+    pub fn completed_lessons_count(&self) -> usize {
+        (self.tutorial_completed_mask & 0b0001_1111).count_ones() as usize
     }
 
     pub fn get(&self, difficulty: Difficulty) -> &DifficultyStats {
@@ -91,6 +107,10 @@ impl StatsStore {
         let mut out = String::new();
         out.push_str(&format!("pref.language={}\n", self.pref_language));
         out.push_str(&format!("pref.theme={}\n", self.pref_theme));
+        out.push_str(&format!(
+            "pref.tutorial_mask={}\n",
+            self.tutorial_completed_mask
+        ));
         let sections = [
             ("easy", &self.easy),
             ("medium", &self.medium),
@@ -130,6 +150,11 @@ impl StatsStore {
                     }
                     "theme" if !value.trim().is_empty() => {
                         store.pref_theme = value.trim().to_lowercase();
+                    }
+                    "tutorial_mask" => {
+                        if let Ok(v) = value.trim().parse::<u8>() {
+                            store.tutorial_completed_mask = v;
+                        }
                     }
                     _ => {}
                 }
@@ -214,12 +239,26 @@ mod tests {
     }
 
     #[test]
+    fn tutorial_mask_helpers() {
+        let mut store = StatsStore::default();
+        assert_eq!(store.completed_lessons_count(), 0);
+        store.mark_lesson_done(0);
+        store.mark_lesson_done(3);
+        assert!(store.is_lesson_done(0));
+        assert!(!store.is_lesson_done(1));
+        assert!(store.is_lesson_done(3));
+        assert_eq!(store.completed_lessons_count(), 2);
+    }
+
+    #[test]
     fn round_trip_save_and_load_with_prefs() {
         let mut store = StatsStore {
             pref_language: String::from("EN"),
             pref_theme: String::from("emerald"),
             ..Default::default()
         };
+        store.mark_lesson_done(0);
+        store.mark_lesson_done(4);
         store.record_win(Difficulty::Easy, 95);
         store.record_win(Difficulty::Expert, 610);
 
