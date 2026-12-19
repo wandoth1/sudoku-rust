@@ -466,16 +466,16 @@ fn compute_layout(avail_w: f32, avail_h: f32, tutor_visible: bool) -> Responsive
     let music_h = 74.0;
     let label_margin = (avail_h * 0.032).clamp(20.0, 30.0);
     let gap = (avail_w * 0.015).clamp(12.0, 28.0);
-    let sidebar_w = (avail_w * 0.34).clamp(310.0, 460.0);
+    let sidebar_w = (avail_w * 0.32).clamp(315.0, 520.0);
 
     let max_board_h = (avail_h - music_h - tutor_h - label_margin - 20.0).max(320.0);
     let max_board_w = (avail_w - sidebar_w - gap - label_margin - 18.0).max(320.0);
-    let board_size = max_board_h.min(max_board_w).clamp(320.0, 920.0);
+    let board_size = max_board_h.min(max_board_w).clamp(320.0, 1080.0);
 
     let left_col_w = board_size + label_margin + 18.0;
     let content_w = left_col_w + gap + sidebar_w;
     let side_pad = ((avail_w - content_w) * 0.5).max(0.0);
-    let scale = (board_size / 480.0).clamp(0.92, 1.45);
+    let scale = (board_size / 480.0).clamp(0.92, 1.55);
 
     ResponsiveLayout {
         board_size,
@@ -1976,8 +1976,10 @@ impl SudokuApp {
                 .rounding(Rounding::same(12.0))
                 .inner_margin(Margin::symmetric(pad_x, pad_y))
                 .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    add_contents(ui);
+                    ui.vertical(|ui| {
+                        ui.set_width(ui.available_width());
+                        add_contents(ui);
+                    });
                 });
         };
 
@@ -2032,20 +2034,22 @@ impl SudokuApp {
                 .map(format_secs)
                 .unwrap_or_else(|| String::from("—"));
 
+            let stat_lbl = (10.5 * s).clamp(10.0, 13.5);
+            let stat_val = (13.0 * s).clamp(12.5, 18.0);
             egui::Grid::new("stats_grid")
                 .num_columns(5)
-                .spacing([10.0, 4.0])
+                .spacing([10.0 * s, 4.0])
                 .show(ui, |ui| {
-                    ui.label(RichText::new(l.stat_moves()).size(10.5).color(p.muted_text));
-                    ui.label(RichText::new(l.stat_errors()).size(10.5).color(p.muted_text));
-                    ui.label(RichText::new(l.stat_hints()).size(10.5).color(p.muted_text));
-                    ui.label(RichText::new(l.stat_best()).size(10.5).color(p.muted_text));
-                    ui.label(RichText::new(l.stat_streak()).size(10.5).color(p.muted_text));
+                    ui.label(RichText::new(l.stat_moves()).size(stat_lbl).color(p.muted_text));
+                    ui.label(RichText::new(l.stat_errors()).size(stat_lbl).color(p.muted_text));
+                    ui.label(RichText::new(l.stat_hints()).size(stat_lbl).color(p.muted_text));
+                    ui.label(RichText::new(l.stat_best()).size(stat_lbl).color(p.muted_text));
+                    ui.label(RichText::new(l.stat_streak()).size(stat_lbl).color(p.muted_text));
                     ui.end_row();
 
                     ui.label(
                         RichText::new(self.game.moves_count.to_string())
-                            .size(13.5)
+                            .size(stat_val)
                             .strong()
                             .color(p.text),
                     );
@@ -2056,25 +2060,25 @@ impl SudokuApp {
                     };
                     ui.label(
                         RichText::new(self.game.mistakes_count.to_string())
-                            .size(13.5)
+                            .size(stat_val)
                             .strong()
                             .color(err_color),
                     );
                     ui.label(
                         RichText::new(self.game.hints_used.to_string())
-                            .size(13.5)
+                            .size(stat_val)
                             .strong()
                             .color(p.text),
                     );
                     ui.label(
                         RichText::new(best_str)
-                            .size(13.5)
+                            .size(stat_val)
                             .strong()
                             .color(p.success),
                     );
                     ui.label(
                         RichText::new(format!("★ {}", diff_stats.current_streak))
-                            .size(13.5)
+                            .size(stat_val)
                             .strong()
                             .color(p.warning),
                     );
@@ -3120,22 +3124,30 @@ impl eframe::App for SudokuApp {
                     if layout.side_pad > 0.0 {
                         ui.add_space(layout.side_pad);
                     }
-                    ui.allocate_ui(Vec2::new(layout.left_col_w, ui.available_height()), |ui| {
-                        ui.vertical(|ui| {
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(layout.left_col_w, ui.available_height()),
+                        egui::Layout::top_down(egui::Align::LEFT),
+                        |ui| {
                             self.draw_board(ui, &p, layout);
                             ui.add_space(6.0);
                             self.draw_tutor_banner(ui, &p);
                             self.draw_music_bar(ui, &p, layout);
-                        });
-                    });
+                        },
+                    );
                     ui.add_space(layout.gap);
-                    ui.allocate_ui(Vec2::new(layout.sidebar_w, ui.available_height()), |ui| {
-                        egui::ScrollArea::vertical()
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                self.draw_sidebar(ui, &p, layout);
-                            });
-                    });
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(layout.sidebar_w, ui.available_height()),
+                        egui::Layout::top_down(egui::Align::LEFT),
+                        |ui| {
+                            egui::ScrollArea::vertical()
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    ui.vertical(|ui| {
+                                        self.draw_sidebar(ui, &p, layout);
+                                    });
+                                });
+                        },
+                    );
                 });
             });
 
@@ -3608,11 +3620,11 @@ mod tests {
 
         let fhd = compute_layout(1888.0, 910.0, false);
         assert!(fhd.board_size >= 700.0);
-        assert!(fhd.sidebar_w <= 460.0);
+        assert!(fhd.sidebar_w <= 520.0);
         assert!(fhd.side_pad > 0.0);
 
         let qhd = compute_layout(2528.0, 1260.0, false);
-        assert!(qhd.board_size >= 850.0 && qhd.board_size <= 920.0);
+        assert!(qhd.board_size >= 900.0 && qhd.board_size <= 1080.0);
         assert!(qhd.side_pad > 0.0);
     }
 }
