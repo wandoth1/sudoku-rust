@@ -1,6 +1,6 @@
 [package]
 name = "sudoku-rust"
-version = "0.7.0"
+version = "0.7.1"
 edition = "2021"
 description = "Juego de Sudoku de escritorio y terminal desarrollado en Rust"
 license = "MIT"

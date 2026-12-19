@@ -450,6 +450,44 @@ fn format_secs(secs: u64) -> String {
     format!("{:02}:{:02}", secs / 60, secs % 60)
 }
 
+#[derive(Clone, Copy, Debug)]
+struct ResponsiveLayout {
+    board_size: f32,
+    label_margin: f32,
+    left_col_w: f32,
+    sidebar_w: f32,
+    gap: f32,
+    side_pad: f32,
+    scale: f32,
+}
+
+fn compute_layout(avail_w: f32, avail_h: f32, tutor_visible: bool) -> ResponsiveLayout {
+    let tutor_h = if tutor_visible { 46.0 } else { 0.0 };
+    let music_h = 74.0;
+    let label_margin = (avail_h * 0.032).clamp(20.0, 30.0);
+    let gap = (avail_w * 0.015).clamp(12.0, 28.0);
+    let sidebar_w = (avail_w * 0.34).clamp(310.0, 460.0);
+
+    let max_board_h = (avail_h - music_h - tutor_h - label_margin - 20.0).max(320.0);
+    let max_board_w = (avail_w - sidebar_w - gap - label_margin - 18.0).max(320.0);
+    let board_size = max_board_h.min(max_board_w).clamp(320.0, 920.0);
+
+    let left_col_w = board_size + label_margin + 18.0;
+    let content_w = left_col_w + gap + sidebar_w;
+    let side_pad = ((avail_w - content_w) * 0.5).max(0.0);
+    let scale = (board_size / 480.0).clamp(0.92, 1.45);
+
+    ResponsiveLayout {
+        board_size,
+        label_margin,
+        left_col_w,
+        sidebar_w,
+        gap,
+        side_pad,
+        scale,
+    }
+}
+
 fn difficulty_stars(diff: Difficulty) -> &'static str {
     match diff {
         Difficulty::Easy => "★",
@@ -1549,12 +1587,10 @@ impl SudokuApp {
         }
     }
 
-    fn draw_board(&mut self, ui: &mut egui::Ui, p: &Palette) {
+    fn draw_board(&mut self, ui: &mut egui::Ui, p: &Palette, layout: ResponsiveLayout) {
         let l = self.lang;
-        let avail_h = ui.available_height() - 122.0;
-        let avail_w = ui.available_width() - 28.0;
-        let board_size = avail_h.min(avail_w).clamp(340.0, 480.0);
-        let label_margin = 22.0_f32;
+        let board_size = layout.board_size;
+        let label_margin = layout.label_margin;
         let total_size = board_size + label_margin;
 
         let (outer_rect, _outer_resp) =
@@ -1575,12 +1611,13 @@ impl SudokuApp {
         painter.rect_filled(shadow_rect, 10.0_f32, p.shadow_color);
         painter.rect_filled(board_rect.expand(6.0), 8.0_f32, p.glow_accent);
 
-        // Etiquetas de filas y columnas
-        let label_font = FontId::proportional(13.0);
+        // Etiquetas de filas y columnas escaladas
+        let label_font = FontId::proportional((12.5 * layout.scale).clamp(12.0, 18.0));
+        let lbl_off = (label_margin * 0.55).max(11.0);
         for i in 0..9 {
             let col_center = Pos2::new(
                 board_rect.min.x + (i as f32 + 0.5) * cell_size,
-                board_rect.min.y - 13.0,
+                board_rect.min.y - lbl_off,
             );
             painter.text(
                 col_center,
@@ -1591,7 +1628,7 @@ impl SudokuApp {
             );
 
             let row_center = Pos2::new(
-                board_rect.min.x - 13.0,
+                board_rect.min.x - lbl_off,
                 board_rect.min.y + (i as f32 + 0.5) * cell_size,
             );
             painter.text(
@@ -1811,14 +1848,15 @@ impl SudokuApp {
             }
         }
 
-        // Líneas de cuadrícula (finas y gruesas)
+        // Líneas de cuadrícula (finas y gruesas) escaladas
+        let s = layout.scale;
         for i in 1..9 {
             let x = board_rect.min.x + i as f32 * cell_size;
             let y = board_rect.min.y + i as f32 * cell_size;
             let (width, color) = if i % 3 == 0 {
-                (2.6_f32, p.thick_line)
+                (2.6_f32 * s, p.thick_line)
             } else {
-                (1.0_f32, p.thin_line)
+                (1.0_f32 * s, p.thin_line)
             };
             let stroke = Stroke::new(width, color);
             painter.line_segment(
@@ -1832,13 +1870,13 @@ impl SudokuApp {
         }
 
         // Borde exterior (lacado bermellón + oro Kintsugi en temas japoneses)
-        painter.rect_stroke(board_rect, 0.0_f32, Stroke::new(3.0_f32, p.thick_line));
+        painter.rect_stroke(board_rect, 0.0_f32, Stroke::new(3.0_f32 * s, p.thick_line));
         if self.theme.is_japanese() {
-            let lacquer_rect = board_rect.expand(4.5);
-            painter.rect_stroke(lacquer_rect, 3.0_f32, Stroke::new(2.2_f32, p.accent));
-            let gold_rect = board_rect.expand(7.5);
-            let gs = Stroke::new(2.2_f32, p.gold_accent);
-            let arm = 16.0_f32;
+            let lacquer_rect = board_rect.expand(4.5 * s);
+            painter.rect_stroke(lacquer_rect, 3.0_f32, Stroke::new(2.2_f32 * s, p.accent));
+            let gold_rect = board_rect.expand(7.5 * s);
+            let gs = Stroke::new(2.2_f32 * s, p.gold_accent);
+            let arm = 16.0_f32 * s;
             // 4 esquinas ornamentales doradas en L
             let corners = [
                 (gold_rect.left_top(), 1.0_f32, 1.0_f32),
@@ -1925,14 +1963,18 @@ impl SudokuApp {
         }
     }
 
-    fn draw_sidebar(&mut self, ui: &mut egui::Ui, p: &Palette) {
+    fn draw_sidebar(&mut self, ui: &mut egui::Ui, p: &Palette, layout: ResponsiveLayout) {
         let l = self.lang;
+        let s = layout.scale;
+        let card_gap = (7.0 * s).clamp(5.0, 12.0);
+        let pad_x = (13.0 * s).clamp(11.0, 18.0);
+        let pad_y = (10.0 * s).clamp(8.0, 15.0);
         let card = |ui: &mut egui::Ui, add_contents: &mut dyn FnMut(&mut egui::Ui)| {
             Frame::none()
                 .fill(p.card_bg)
                 .stroke(Stroke::new(1.1_f32, p.card_border))
                 .rounding(Rounding::same(12.0))
-                .inner_margin(Margin::symmetric(14.0, 12.0))
+                .inner_margin(Margin::symmetric(pad_x, pad_y))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     add_contents(ui);
@@ -1945,12 +1987,12 @@ impl SudokuApp {
                 ui.vertical(|ui| {
                     ui.label(
                         RichText::new(l.time_header())
-                            .size(10.5)
+                            .size((10.5 * s).clamp(10.0, 13.0))
                             .color(p.muted_text),
                     );
                     ui.label(
                         RichText::new(format_duration(self.game.elapsed()))
-                            .size(26.0)
+                            .size((24.0 * s).clamp(22.0, 36.0))
                             .strong()
                             .color(p.text),
                     );
@@ -2040,12 +2082,12 @@ impl SudokuApp {
                 });
         });
 
-        ui.add_space(10.0);
+        ui.add_space(card_gap);
 
         // Herramientas de juego
         card(ui, &mut |ui| {
             let btn_w = (ui.available_width() - 8.0) / 2.0;
-            let btn_size = Vec2::new(btn_w, 30.0);
+            let btn_size = Vec2::new(btn_w, (30.0 * s).clamp(28.0, 44.0));
             let playing = self.game.status == GameStatus::Playing && !self.game.paused;
 
             ui.horizontal(|ui| {
@@ -2203,12 +2245,13 @@ impl SudokuApp {
             }
         });
 
-        ui.add_space(6.0);
+        ui.add_space(card_gap);
 
-        // Teclado numérico 3x3 (siempre visible, A8)
+        // Teclado numérico 3x3 (siempre visible y escalable, A8)
         card(ui, &mut |ui| {
             let cell_w = (ui.available_width() - 16.0) / 3.0;
-            let cell_h = 38.0_f32;
+            let cell_h = (38.0 * s).clamp(36.0, 62.0);
+            let num_font = (15.0 * s).clamp(14.0, 22.0);
             let playing = self.game.status == GameStatus::Playing && !self.game.paused;
 
             for row in 0..3 {
@@ -2232,7 +2275,7 @@ impl SudokuApp {
 
                         let btn = egui::Button::new(
                             RichText::new(format!("{digit}\n{sub}"))
-                                .size(15.0)
+                                .size(num_font)
                                 .strong()
                                 .color(text_color),
                         )
@@ -2253,17 +2296,18 @@ impl SudokuApp {
             }
         });
 
-        ui.add_space(10.0);
+        ui.add_space(card_gap);
 
         // Opciones
         card(ui, &mut |ui| {
+            let opt_font = (12.0 * s).clamp(11.5, 14.5);
             let ac = ui.checkbox(
                 &mut self.game.auto_check,
-                RichText::new(l.opt_auto_check()).size(12.0).color(p.text),
+                RichText::new(l.opt_auto_check()).size(opt_font).color(p.text),
             );
             let an = ui.checkbox(
                 &mut self.game.auto_clean_notes,
-                RichText::new(l.opt_auto_clean()).size(12.0).color(p.text),
+                RichText::new(l.opt_auto_clean()).size(opt_font).color(p.text),
             );
             if ac.changed() || an.changed() {
                 self.save_preferences();
@@ -2332,7 +2376,7 @@ impl SudokuApp {
         ui.add_space(6.0);
     }
 
-    fn draw_music_bar(&mut self, ui: &mut egui::Ui, p: &Palette) {
+    fn draw_music_bar(&mut self, ui: &mut egui::Ui, p: &Palette, layout: ResponsiveLayout) {
         let l = self.lang;
         let meter = self.audio.meter_level();
         let t_vis = self.started_at.elapsed().as_secs_f32();
@@ -2429,8 +2473,9 @@ impl SudokuApp {
                         None => l.music_off_option(),
                     };
                     let prev_selected = selected;
+                    let combo_w = (layout.left_col_w - 295.0).clamp(145.0, 380.0);
                     egui::ComboBox::from_id_salt("music_track_selector")
-                        .width(196.0)
+                        .width(combo_w)
                         .selected_text(RichText::new(selected_text).size(11.5).color(p.text))
                         .show_ui(ui, |ui| {
                             ui.selectable_value(&mut selected, None, l.music_off_option());
@@ -3065,22 +3110,30 @@ impl eframe::App for SudokuApp {
                 self.draw_header(ctx, ui, &p);
                 ui.add_space(10.0);
 
-                let left_w = (ui.available_width() - 320.0).clamp(400.0, 560.0);
+                let tutor_visible = self.active_tutor.is_some() && !self.game.paused;
+                let layout = compute_layout(
+                    ui.available_width(),
+                    ui.available_height(),
+                    tutor_visible,
+                );
                 ui.horizontal_top(|ui| {
-                    ui.allocate_ui(Vec2::new(left_w, ui.available_height()), |ui| {
+                    if layout.side_pad > 0.0 {
+                        ui.add_space(layout.side_pad);
+                    }
+                    ui.allocate_ui(Vec2::new(layout.left_col_w, ui.available_height()), |ui| {
                         ui.vertical(|ui| {
-                            self.draw_board(ui, &p);
+                            self.draw_board(ui, &p, layout);
                             ui.add_space(6.0);
                             self.draw_tutor_banner(ui, &p);
-                            self.draw_music_bar(ui, &p);
+                            self.draw_music_bar(ui, &p, layout);
                         });
                     });
-                    ui.add_space(12.0);
-                    ui.vertical(|ui| {
+                    ui.add_space(layout.gap);
+                    ui.allocate_ui(Vec2::new(layout.sidebar_w, ui.available_height()), |ui| {
                         egui::ScrollArea::vertical()
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                self.draw_sidebar(ui, &p);
+                                self.draw_sidebar(ui, &p, layout);
                             });
                     });
                 });
@@ -3096,7 +3149,7 @@ impl eframe::App for SudokuApp {
 
 impl SudokuApp {
     fn draw_academy_board(&mut self, ui: &mut egui::Ui, p: &Palette) {
-        let cell = 34.0_f32;
+        let cell = (ui.ctx().screen_rect().height() * 0.048).clamp(32.0, 52.0);
         let label_m = 18.0_f32;
         let size = cell * 9.0;
         let (outer, _) = ui.allocate_exact_size(Vec2::splat(size + label_m), Sense::hover());
@@ -3131,8 +3184,8 @@ impl SudokuApp {
 
         painter.rect_filled(rect, 4.0_f32, p.board_bg);
 
-        let digit_font = FontId::proportional(20.0);
-        let note_font = FontId::proportional(9.5);
+        let digit_font = FontId::proportional((cell * 0.56).round());
+        let note_font = FontId::proportional((cell * 0.27).round());
 
         for r in 0..9 {
             for c in 0..9 {
@@ -3536,5 +3589,30 @@ impl SudokuApp {
                     });
                 });
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn responsive_layout_scales_across_resolutions() {
+        let compact = compute_layout(848.0, 505.0, false);
+        assert!(compact.board_size >= 340.0);
+        assert!(compact.left_col_w + compact.gap + compact.sidebar_w <= 848.0 + 1.0);
+
+        let default = compute_layout(1028.0, 625.0, false);
+        assert!(default.board_size >= 480.0);
+        assert!(default.left_col_w + default.gap + default.sidebar_w <= 1028.0 + 1.0);
+
+        let fhd = compute_layout(1888.0, 910.0, false);
+        assert!(fhd.board_size >= 700.0);
+        assert!(fhd.sidebar_w <= 460.0);
+        assert!(fhd.side_pad > 0.0);
+
+        let qhd = compute_layout(2528.0, 1260.0, false);
+        assert!(qhd.board_size >= 850.0 && qhd.board_size <= 920.0);
+        assert!(qhd.side_pad > 0.0);
     }
 }
