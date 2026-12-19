@@ -372,6 +372,28 @@ impl Language {
         "Vol."
     }
 
+    pub fn music_status_btn(&self, enabled: bool) -> &'static str {
+        match (self, enabled) {
+            (Language::Es, true) => "Música: ON",
+            (Language::Es, false) => "Música: OFF",
+            (Language::En, true) => "Music: ON",
+            (Language::En, false) => "Music: OFF",
+            (Language::Fr, true) => "Musique : ON",
+            (Language::Fr, false) => "Musique : OFF",
+            (Language::Pt, true) => "Música: ON",
+            (Language::Pt, false) => "Música: OFF",
+        }
+    }
+
+    pub fn music_off_option(&self) -> &'static str {
+        match self {
+            Language::Es => "✕ Sin música (Desactivar)",
+            Language::En => "✕ No music (Turn off)",
+            Language::Fr => "✕ Sans musique (Désactiver)",
+            Language::Pt => "✕ Sem música (Desativar)",
+        }
+    }
+
     pub fn track_name(&self, track: MusicTrack) -> &'static str {
         match (self, track) {
             (Language::Es, MusicTrack::SakuraKoto) => "Jardín de Kioto (Japonés)",
@@ -1342,6 +1364,9 @@ mod tests {
             for track in MusicTrack::ALL {
                 assert!(!lang.track_name(track).is_empty());
             }
+            assert!(!lang.music_status_btn(true).is_empty());
+            assert!(!lang.music_status_btn(false).is_empty());
+            assert!(!lang.music_off_option().is_empty());
         }
     }
 }

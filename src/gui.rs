@@ -1417,9 +1417,9 @@ impl SudokuApp {
 
     fn draw_board(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let l = self.lang;
-        let avail_h = ui.available_height() - 28.0;
+        let avail_h = ui.available_height() - 108.0;
         let avail_w = ui.available_width() - 28.0;
-        let board_size = avail_h.min(avail_w).clamp(396.0, 522.0);
+        let board_size = avail_h.min(avail_w).clamp(360.0, 486.0);
         let label_margin = 22.0_f32;
         let total_size = board_size + label_margin;
 
@@ -2167,61 +2167,60 @@ impl SudokuApp {
                 RichText::new(l.opt_auto_clean()).size(12.5).color(p.text),
             );
         });
+    }
 
-        ui.add_space(10.0);
-
-        // Reproductor de música ambiental + efectos
+    fn draw_music_bar(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        let l = self.lang;
         let meter = self.audio.meter_level();
         let t_vis = self.started_at.elapsed().as_secs_f32();
-        card(ui, &mut |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(format!("✦ {}", l.music_title()))
-                        .size(12.5)
-                        .strong()
-                        .color(p.accent),
-                );
-                // Visualizador animado de 5 barras
-                let (vis_rect, _) = ui.allocate_exact_size(Vec2::new(34.0, 16.0), Sense::hover());
-                let vis_painter = ui.painter_at(vis_rect);
-                for b in 0..5 {
-                    let wave = if self.music_enabled {
-                        ((t_vis * (4.0 + b as f32 * 1.1) + b as f32 * 1.4).sin() * 0.5 + 0.5)
-                            * (0.35 + meter * 1.8).min(1.0)
-                    } else {
-                        0.12
-                    };
-                    let bh = (wave * 14.0).max(2.0);
-                    let bar = Rect::from_min_max(
-                        Pos2::new(vis_rect.min.x + b as f32 * 6.5, vis_rect.max.y - bh),
-                        Pos2::new(vis_rect.min.x + b as f32 * 6.5 + 4.0, vis_rect.max.y),
-                    );
-                    let col = if self.music_enabled {
-                        if b % 2 == 0 {
-                            p.accent
-                        } else {
-                            p.gold_accent
-                        }
-                    } else {
-                        p.button_disabled_text
-                    };
-                    vis_painter.rect_filled(bar, 1.5_f32, col);
-                }
 
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new("▶").size(11.0).color(p.text))
-                                .fill(p.button_bg)
-                                .min_size(Vec2::new(26.0, 24.0)),
-                        )
-                        .clicked()
-                    {
-                        self.set_music_track(self.music_track.next());
+        Frame::none()
+            .fill(p.card_bg)
+            .stroke(Stroke::new(1.1_f32, p.card_border))
+            .rounding(Rounding::same(10.0))
+            .inner_margin(Margin::symmetric(12.0, 8.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+
+                // Fila 1: Etiqueta + visualizador + ON/OFF + anterior/selector/siguiente
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!("✦ {}", l.music_title()))
+                            .size(12.5)
+                            .strong()
+                            .color(p.accent),
+                    );
+
+                    // Visualizador animado de 5 barras
+                    let (vis_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(34.0, 16.0), Sense::hover());
+                    let vis_painter = ui.painter_at(vis_rect);
+                    for b in 0..5 {
+                        let wave = if self.music_enabled {
+                            ((t_vis * (4.0 + b as f32 * 1.1) + b as f32 * 1.4).sin() * 0.5 + 0.5)
+                                * (0.35 + meter * 1.8).min(1.0)
+                        } else {
+                            0.12
+                        };
+                        let bh = (wave * 14.0).max(2.0);
+                        let bar = Rect::from_min_max(
+                            Pos2::new(vis_rect.min.x + b as f32 * 6.5, vis_rect.max.y - bh),
+                            Pos2::new(vis_rect.min.x + b as f32 * 6.5 + 4.0, vis_rect.max.y),
+                        );
+                        let col = if self.music_enabled {
+                            if b % 2 == 0 {
+                                p.accent
+                            } else {
+                                p.gold_accent
+                            }
+                        } else {
+                            p.button_disabled_text
+                        };
+                        vis_painter.rect_filled(bar, 1.5_f32, col);
                     }
 
-                    let play_label = if self.music_enabled { "‖" } else { "●" };
-                    let (play_fill, play_fg) = if self.music_enabled {
+                    // Botón claro Música: ON / OFF
+                    let (status_fill, status_fg) = if self.music_enabled {
                         (p.accent, p.accent_text)
                     } else {
                         (p.button_bg, p.muted_text)
@@ -2229,10 +2228,14 @@ impl SudokuApp {
                     if ui
                         .add(
                             egui::Button::new(
-                                RichText::new(play_label).size(11.0).strong().color(play_fg),
+                                RichText::new(l.music_status_btn(self.music_enabled))
+                                    .size(11.5)
+                                    .strong()
+                                    .color(status_fg),
                             )
-                            .fill(play_fill)
-                            .min_size(Vec2::new(28.0, 24.0)),
+                            .fill(status_fill)
+                            .rounding(Rounding::same(6.0))
+                            .min_size(Vec2::new(82.0, 24.0)),
                         )
                         .on_hover_text("F3")
                         .clicked()
@@ -2244,66 +2247,100 @@ impl SudokuApp {
                         .add(
                             egui::Button::new(RichText::new("◀").size(11.0).color(p.text))
                                 .fill(p.button_bg)
-                                .min_size(Vec2::new(26.0, 24.0)),
+                                .min_size(Vec2::new(24.0, 24.0)),
                         )
                         .clicked()
                     {
+                        self.music_enabled = true;
+                        self.audio.set_enabled(true);
                         self.set_music_track(self.music_track.prev());
                     }
-                });
-            });
 
-            ui.add_space(6.0);
-            let prev_track = self.music_track;
-            egui::ComboBox::from_id_salt("music_track_selector")
-                .width(ui.available_width())
-                .selected_text(
-                    RichText::new(l.track_name(self.music_track))
-                        .size(12.0)
-                        .color(p.text),
-                )
-                .show_ui(ui, |ui| {
-                    for track in MusicTrack::ALL {
-                        ui.selectable_value(
-                            &mut self.music_track,
-                            track,
-                            l.track_name(track),
-                        );
+                    let mut selected: Option<MusicTrack> = if self.music_enabled {
+                        Some(self.music_track)
+                    } else {
+                        None
+                    };
+                    let selected_text = match selected {
+                        Some(t) => l.track_name(t),
+                        None => l.music_off_option(),
+                    };
+                    let prev_selected = selected;
+                    egui::ComboBox::from_id_salt("music_track_selector")
+                        .width(196.0)
+                        .selected_text(RichText::new(selected_text).size(11.5).color(p.text))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut selected, None, l.music_off_option());
+                            ui.separator();
+                            for track in MusicTrack::ALL {
+                                ui.selectable_value(
+                                    &mut selected,
+                                    Some(track),
+                                    l.track_name(track),
+                                );
+                            }
+                        });
+                    if selected != prev_selected {
+                        match selected {
+                            None => {
+                                self.music_enabled = false;
+                                self.audio.set_enabled(false);
+                                self.save_preferences();
+                            }
+                            Some(track) => {
+                                self.music_enabled = true;
+                                self.audio.set_enabled(true);
+                                self.set_music_track(track);
+                            }
+                        }
+                    }
+
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("▶").size(11.0).color(p.text))
+                                .fill(p.button_bg)
+                                .min_size(Vec2::new(24.0, 24.0)),
+                        )
+                        .clicked()
+                    {
+                        self.music_enabled = true;
+                        self.audio.set_enabled(true);
+                        self.set_music_track(self.music_track.next());
                     }
                 });
-            if self.music_track != prev_track {
-                self.set_music_track(self.music_track);
-            }
 
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(l.volume_label())
-                        .size(11.5)
-                        .color(p.muted_text),
-                );
-                let vol_resp = ui.add(
-                    egui::Slider::new(&mut self.music_volume, 0..=100)
-                        .suffix("%")
-                        .show_value(true),
-                );
-                if vol_resp.changed() {
-                    self.audio.set_volume(self.music_volume as f32 / 100.0);
-                }
-                if vol_resp.drag_stopped() {
-                    self.save_preferences();
-                }
+                ui.add_space(5.0);
 
-                let sfx_resp = ui.checkbox(
-                    &mut self.sfx_enabled,
-                    RichText::new(l.sfx_label()).size(11.5).color(p.text),
-                );
-                if sfx_resp.changed() {
-                    self.audio.set_sfx_enabled(self.sfx_enabled);
-                    self.save_preferences();
-                }
+                // Fila 2: Volumen + Efectos de sonido
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(l.volume_label())
+                            .size(11.5)
+                            .color(p.muted_text),
+                    );
+                    let vol_resp = ui.add(
+                        egui::Slider::new(&mut self.music_volume, 0..=100)
+                            .suffix("%")
+                            .show_value(true),
+                    );
+                    if vol_resp.changed() {
+                        self.audio.set_volume(self.music_volume as f32 / 100.0);
+                    }
+                    if vol_resp.drag_stopped() {
+                        self.save_preferences();
+                    }
+
+                    ui.add_space(16.0);
+                    let sfx_resp = ui.checkbox(
+                        &mut self.sfx_enabled,
+                        RichText::new(l.sfx_label()).size(11.5).color(p.text),
+                    );
+                    if sfx_resp.changed() {
+                        self.audio.set_sfx_enabled(self.sfx_enabled);
+                        self.save_preferences();
+                    }
+                });
             });
-        });
     }
 
     fn draw_help_diagram(&self, ui: &mut egui::Ui, p: &Palette) {
@@ -2817,7 +2854,11 @@ impl eframe::App for SudokuApp {
 
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui(Vec2::new(552.0, ui.available_height()), |ui| {
-                        self.draw_board(ui, &p);
+                        ui.vertical(|ui| {
+                            self.draw_board(ui, &p);
+                            ui.add_space(8.0);
+                            self.draw_music_bar(ui, &p);
+                        });
                     });
                     ui.add_space(14.0);
                     ui.vertical(|ui| {
