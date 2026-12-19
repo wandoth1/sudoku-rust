@@ -25,7 +25,8 @@ pub struct TutorialStep {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TutorialFeedback {
     Prompt,
-    WrongCellSelected,
+    WrongCellFixed,
+    WrongCellEmpty,
     WrongConflict {
         digit: u8,
         conflict_r: usize,
@@ -316,7 +317,11 @@ impl TutorialSession {
         let step = &self.lessons[self.lesson_idx];
         let Some(&(_, _, expected)) = step.targets.iter().find(|&&(tr, tc, _)| tr == r && tc == c)
         else {
-            self.feedback = TutorialFeedback::WrongCellSelected;
+            self.feedback = if self.board.get(r, c) != 0 {
+                TutorialFeedback::WrongCellFixed
+            } else {
+                TutorialFeedback::WrongCellEmpty
+            };
             self.last_conflict_cell = None;
             return false;
         };

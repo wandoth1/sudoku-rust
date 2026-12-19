@@ -168,10 +168,10 @@ impl Language {
 
     pub fn pause_btn(&self) -> &'static str {
         match self {
-            Language::Es => "‖ Pausar (P)",
-            Language::En => "‖ Pause (P)",
-            Language::Fr => "‖ Pause (P)",
-            Language::Pt => "‖ Pausar (P)",
+            Language::Es => "⏸ Pausar (P)",
+            Language::En => "⏸ Pause (P)",
+            Language::Fr => "⏸ Pause (P)",
+            Language::Pt => "⏸ Pausar (P)",
         }
     }
 
@@ -267,10 +267,10 @@ impl Language {
 
     pub fn clear_btn(&self) -> &'static str {
         match self {
-            Language::Es => "✕ Borrar (Del)",
-            Language::En => "✕ Erase (Del)",
-            Language::Fr => "✕ Effacer (Del)",
-            Language::Pt => "✕ Apagar (Del)",
+            Language::Es => "✖ Borrar (Del)",
+            Language::En => "✖ Erase (Del)",
+            Language::Fr => "✖ Effacer (Del)",
+            Language::Pt => "✖ Apagar (Del)",
         }
     }
 
@@ -289,10 +289,10 @@ impl Language {
 
     pub fn hint_btn(&self) -> &'static str {
         match self {
-            Language::Es => "✦ Pista (H)",
-            Language::En => "✦ Hint (H)",
-            Language::Fr => "✦ Indice (H)",
-            Language::Pt => "✦ Dica (H)",
+            Language::Es => "✨ Pista (H)",
+            Language::En => "✨ Hint (H)",
+            Language::Fr => "✨ Indice (H)",
+            Language::Pt => "✨ Dica (H)",
         }
     }
 
@@ -307,10 +307,10 @@ impl Language {
 
     pub fn check_btn(&self) -> &'static str {
         match self {
-            Language::Es => "✓ Comprobar (C)",
-            Language::En => "✓ Check (C)",
-            Language::Fr => "✓ Vérifier (C)",
-            Language::Pt => "✓ Verificar (C)",
+            Language::Es => "✔ Comprobar (C)",
+            Language::En => "✔ Check (C)",
+            Language::Fr => "✔ Vérifier (C)",
+            Language::Pt => "✔ Verificar (C)",
         }
     }
 
@@ -387,10 +387,37 @@ impl Language {
 
     pub fn music_off_option(&self) -> &'static str {
         match self {
-            Language::Es => "✕ Sin música (Desactivar)",
-            Language::En => "✕ No music (Turn off)",
-            Language::Fr => "✕ Sans musique (Désactiver)",
-            Language::Pt => "✕ Sem música (Desativar)",
+            Language::Es => "✖ Sin música (Desactivar)",
+            Language::En => "✖ No music (Turn off)",
+            Language::Fr => "✖ Sans musique (Désactiver)",
+            Language::Pt => "✖ Sem música (Desativar)",
+        }
+    }
+
+    pub fn victory_assisted_note(&self) -> &'static str {
+        match self {
+            Language::Es => "Partida con ayudas — no cuenta para récord ni racha.",
+            Language::En => "Assisted game — unranked (does not count for records).",
+            Language::Fr => "Partie avec aides — non classée (hors records).",
+            Language::Pt => "Partida com ajudas — não conta para recorde.",
+        }
+    }
+
+    pub fn victory_already_counted(&self) -> &'static str {
+        match self {
+            Language::Es => "Tablero ya resuelto o revelado previamente.",
+            Language::En => "Board was already completed or revealed.",
+            Language::Fr => "Grille déjà résolue ou révélée précédemment.",
+            Language::Pt => "Tabuleiro já concluído ou revelado antes.",
+        }
+    }
+
+    pub fn stats_warning_banner(&self) -> &'static str {
+        match self {
+            Language::Es => "Aviso: no se pudo leer stats.txt; guardado desactivado para proteger tus récords.",
+            Language::En => "Warning: could not read stats.txt; saving paused to protect your records.",
+            Language::Fr => "Attention : impossible de lire stats.txt ; sauvegarde suspendue.",
+            Language::Pt => "Aviso: falha ao ler stats.txt; salvamento pausado para proteger seus recordes.",
         }
     }
 
@@ -437,19 +464,19 @@ impl Language {
 
     pub fn tutor_btn(&self) -> &'static str {
         match self {
-            Language::Es => "✦ Tutor (T)",
-            Language::En => "✦ Tutor (T)",
-            Language::Fr => "✦ Tuteur (T)",
-            Language::Pt => "✦ Tutor (T)",
+            Language::Es => "✨ Tutor (T)",
+            Language::En => "✨ Tutor (T)",
+            Language::Fr => "✨ Tuteur (T)",
+            Language::Pt => "✨ Tutor (T)",
         }
     }
 
     pub fn tutor_card_title(&self) -> &'static str {
         match self {
-            Language::Es => "✦ Modo Tutor",
-            Language::En => "✦ Tutor Mode",
-            Language::Fr => "✦ Mode Tuteur",
-            Language::Pt => "✦ Modo Tutor",
+            Language::Es => "✨ Modo Tutor",
+            Language::En => "✨ Tutor Mode",
+            Language::Fr => "✨ Mode Tuteur",
+            Language::Pt => "✨ Modo Tutor",
         }
     }
 
@@ -902,48 +929,48 @@ impl Language {
     pub fn help_controls_rows(&self) -> [(&'static str, &'static str); 9] {
         match self {
             Language::Es => [
-                ("Clic izq. / ↑↓←→ / WASD", "Seleccionar celda"),
+                ("Clic izq. / ⬆⬇⬅➡ / WASD", "Seleccionar celda"),
                 ("Clic der. / 0 / Backsp. / Del", "Borrar celda o notas"),
                 ("1 – 9 o teclado numérico", "Colocar número o nota"),
                 ("M", "Activar / desactivar modo notas"),
-                ("H", "Pedir una pista inteligente"),
-                ("Ctrl+Z / U", "Deshacer el último cambio"),
-                ("Ctrl+Y", "Rehacer cambio deshecho"),
+                ("H  /  T", "Pista rápida  /  Modo Tutor explicado"),
+                ("Ctrl+Z / Ctrl+Y", "Deshacer / Rehacer cambio"),
                 ("C", "Comprobar errores en el tablero"),
-                ("P  /  F1", "Pausar partida  /  Abrir esta guía"),
+                ("P", "Pausar o reanudar partida"),
+                ("F1 / F2 / F3", "Guía / Academia / Música ON-OFF"),
             ],
             Language::En => [
-                ("Left-click / ↑↓←→ / WASD", "Select cell"),
+                ("Left-click / ⬆⬇⬅➡ / WASD", "Select cell"),
                 ("Right-click / 0 / Backsp. / Del", "Erase cell or notes"),
                 ("1 – 9 or number pad", "Place digit or toggle note"),
                 ("M", "Toggle pencil notes mode"),
-                ("H", "Get a smart hint"),
-                ("Ctrl+Z / U", "Undo last move"),
-                ("Ctrl+Y", "Redo undone move"),
+                ("H  /  T", "Quick hint  /  Explained Tutor mode"),
+                ("Ctrl+Z / Ctrl+Y", "Undo / Redo move"),
                 ("C", "Check board for errors"),
-                ("P  /  F1", "Pause game  /  Open this guide"),
+                ("P", "Pause or resume game"),
+                ("F1 / F2 / F3", "Guide / Academy / Music ON-OFF"),
             ],
             Language::Fr => [
-                ("Clic gauche / ↑↓←→ / WASD", "Sélectionner une case"),
+                ("Clic gauche / ⬆⬇⬅➡ / WASD", "Sélectionner une case"),
                 ("Clic droit / 0 / Retour / Suppr", "Effacer la case ou notes"),
                 ("1 – 9 ou pavé numérique", "Placer un chiffre ou une note"),
                 ("M", "Activer / désactiver le mode notes"),
-                ("H", "Demander un indice intelligent"),
-                ("Ctrl+Z / U", "Annuler le dernier coup"),
-                ("Ctrl+Y", "Rétablir le coup annulé"),
+                ("H  /  T", "Indice rapide  /  Mode Tuteur expliqué"),
+                ("Ctrl+Z / Ctrl+Y", "Annuler / Rétablir le coup"),
                 ("C", "Vérifier les erreurs"),
-                ("P  /  F1", "Pause  /  Ouvrir ce guide"),
+                ("P", "Mettre en pause ou reprendre"),
+                ("F1 / F2 / F3", "Guide / Académie / Musique ON-OFF"),
             ],
             Language::Pt => [
-                ("Clique esq. / ↑↓←→ / WASD", "Selecionar célula"),
+                ("Clique esq. / ⬆⬇⬅➡ / WASD", "Selecionar célula"),
                 ("Clique dir. / 0 / Backsp. / Del", "Apagar célula ou notas"),
                 ("1 – 9 ou teclado numérico", "Colocar número ou nota"),
                 ("M", "Alternar modo de notas"),
-                ("H", "Pedir uma dica inteligente"),
-                ("Ctrl+Z / U", "Desfazer último movimento"),
-                ("Ctrl+Y", "Refazer movimento desfeito"),
+                ("H  /  T", "Dica rápida  /  Modo Tutor explicado"),
+                ("Ctrl+Z / Ctrl+Y", "Desfazer / Refazer movimento"),
                 ("C", "Verificar erros no tabuleiro"),
-                ("P  /  F1", "Pausar jogo  /  Abrir este guia"),
+                ("P", "Pausar ou retomar jogo"),
+                ("F1 / F2 / F3", "Guia / Academia / Música ON-OFF"),
             ],
         }
     }
@@ -1048,15 +1075,80 @@ pub fn format_status(lang: Language, event: &StatusEvent) -> String {
         (Language::Fr, StatusEvent::NoteToggled { digit, row, col }) => format!("Note {digit} basculée en (L{}, C{}).", row + 1, col + 1),
         (Language::Pt, StatusEvent::NoteToggled { digit, row, col }) => format!("Nota {digit} alternada em (L{}, C{}).", row + 1, col + 1),
 
-        (Language::Es, StatusEvent::WrongDigit { digit, row, col }) => format!("El {digit} no es correcto en (F{}, C{}).", row + 1, col + 1),
-        (Language::En, StatusEvent::WrongDigit { digit, row, col }) => format!("{digit} is not correct at (R{}, C{}).", row + 1, col + 1),
-        (Language::Fr, StatusEvent::WrongDigit { digit, row, col }) => format!("{digit} n'est pas correct en (L{}, C{}).", row + 1, col + 1),
-        (Language::Pt, StatusEvent::WrongDigit { digit, row, col }) => format!("{digit} não está correto em (L{}, C{}).", row + 1, col + 1),
+        (Language::Es, StatusEvent::ConflictDetailed { digit, conflict_r, conflict_c, in_row, in_col, in_box, .. }) => {
+            let reason = if in_row {
+                "ya está en esta fila"
+            } else if in_col {
+                "ya está en esta columna"
+            } else if in_box {
+                "ya está en esta caja 3×3"
+            } else {
+                "repite un dígito"
+            };
+            format!("✖ El {digit} {reason} (choca con F{}, C{}).", conflict_r + 1, conflict_c + 1)
+        }
+        (Language::En, StatusEvent::ConflictDetailed { digit, conflict_r, conflict_c, in_row, in_col, in_box, .. }) => {
+            let reason = if in_row {
+                "is already in this row"
+            } else if in_col {
+                "is already in this column"
+            } else if in_box {
+                "is already in this 3×3 box"
+            } else {
+                "duplicates a digit"
+            };
+            format!("✖ {digit} {reason} (conflicts with R{}, C{}).", conflict_r + 1, conflict_c + 1)
+        }
+        (Language::Fr, StatusEvent::ConflictDetailed { digit, conflict_r, conflict_c, in_row, in_col, in_box, .. }) => {
+            let reason = if in_row {
+                "est déjà sur cette ligne"
+            } else if in_col {
+                "est déjà dans cette colonne"
+            } else if in_box {
+                "est déjà dans ce bloc 3×3"
+            } else {
+                "répète un chiffre"
+            };
+            format!("✖ {digit} {reason} (conflit avec L{}, C{}).", conflict_r + 1, conflict_c + 1)
+        }
+        (Language::Pt, StatusEvent::ConflictDetailed { digit, conflict_r, conflict_c, in_row, in_col, in_box, .. }) => {
+            let reason = if in_row {
+                "já está nesta linha"
+            } else if in_col {
+                "já está nesta coluna"
+            } else if in_box {
+                "já está nesta caixa 3×3"
+            } else {
+                "repete um dígito"
+            };
+            format!("✖ O {digit} {reason} (conflito com L{}, C{}).", conflict_r + 1, conflict_c + 1)
+        }
 
-        (Language::Es, StatusEvent::ConflictDigit { digit, row, col }) => format!("Conflicto con el {digit} en (F{}, C{}).", row + 1, col + 1),
-        (Language::En, StatusEvent::ConflictDigit { digit, row, col }) => format!("Conflict with {digit} at (R{}, C{}).", row + 1, col + 1),
-        (Language::Fr, StatusEvent::ConflictDigit { digit, row, col }) => format!("Conflit avec {digit} en (L{}, C{}).", row + 1, col + 1),
-        (Language::Pt, StatusEvent::ConflictDigit { digit, row, col }) => format!("Conflito com {digit} em (L{}, C{}).", row + 1, col + 1),
+        (Language::Es, StatusEvent::WrongDeadEnd { digit, dead_r, dead_c, .. }) => {
+            format!("✖ El {digit} deja sin opciones a (F{}, C{}). Pulsa Ctrl+Z o T.", dead_r + 1, dead_c + 1)
+        }
+        (Language::En, StatusEvent::WrongDeadEnd { digit, dead_r, dead_c, .. }) => {
+            format!("✖ {digit} leaves (R{}, C{}) with no candidates. Press Ctrl+Z or T.", dead_r + 1, dead_c + 1)
+        }
+        (Language::Fr, StatusEvent::WrongDeadEnd { digit, dead_r, dead_c, .. }) => {
+            format!("✖ {digit} laisse (L{}, C{}) sans candidat. Appuyez sur Ctrl+Z ou T.", dead_r + 1, dead_c + 1)
+        }
+        (Language::Pt, StatusEvent::WrongDeadEnd { digit, dead_r, dead_c, .. }) => {
+            format!("✖ O {digit} deixa (L{}, C{}) sem opções. Use Ctrl+Z ou T.", dead_r + 1, dead_c + 1)
+        }
+
+        (Language::Es, StatusEvent::WrongBreaksSolution { digit, row, col }) => {
+            format!("✖ El {digit} en (F{}, C{}) no repite ahora, pero rompe la solución única.", row + 1, col + 1)
+        }
+        (Language::En, StatusEvent::WrongBreaksSolution { digit, row, col }) => {
+            format!("✖ {digit} at (R{}, C{}) has no direct clash, but breaks the unique solution.", row + 1, col + 1)
+        }
+        (Language::Fr, StatusEvent::WrongBreaksSolution { digit, row, col }) => {
+            format!("✖ {digit} en (L{}, C{}) ne crée pas de conflit direct, mais empêche la solution unique.", row + 1, col + 1)
+        }
+        (Language::Pt, StatusEvent::WrongBreaksSolution { digit, row, col }) => {
+            format!("✖ O {digit} em (L{}, C{}) não repete agora, mas quebra a solução única.", row + 1, col + 1)
+        }
 
         (Language::Es, StatusEvent::PlacedDigit { digit, row, col }) => format!("Colocado {digit} en (F{}, C{}).", row + 1, col + 1),
         (Language::En, StatusEvent::PlacedDigit { digit, row, col }) => format!("Placed {digit} at (R{}, C{}).", row + 1, col + 1),
@@ -1191,10 +1283,15 @@ pub fn format_tutorial_feedback(lang: Language, fb: &TutorialFeedback) -> String
         (Language::Fr, TutorialFeedback::Prompt) => "Sélectionnez la case cible et choisissez le bon chiffre (1–9).".into(),
         (Language::Pt, TutorialFeedback::Prompt) => "Selecione a célula alvo e escolha o número correto (1–9).".into(),
 
-        (Language::Es, TutorialFeedback::WrongCellSelected) => "Esa casilla ya es fija. Elige la casilla resaltada con borde dorado.".into(),
-        (Language::En, TutorialFeedback::WrongCellSelected) => "That cell is locked. Pick the highlighted target cell.".into(),
-        (Language::Fr, TutorialFeedback::WrongCellSelected) => "Cette case est fixe. Choisissez la case cible surlignée.".into(),
-        (Language::Pt, TutorialFeedback::WrongCellSelected) => "Essa célula é fixa. Escolha a célula alvo destacada.".into(),
+        (Language::Es, TutorialFeedback::WrongCellFixed) => "Esa casilla ya es fija. Elige la casilla resaltada con borde dorado.".into(),
+        (Language::En, TutorialFeedback::WrongCellFixed) => "That cell is a fixed clue. Pick the highlighted target cell.".into(),
+        (Language::Fr, TutorialFeedback::WrongCellFixed) => "Cette case est fixe. Choisissez la case cible surlignée.".into(),
+        (Language::Pt, TutorialFeedback::WrongCellFixed) => "Essa célula é fixa. Escolha a célula alvo destacada.".into(),
+
+        (Language::Es, TutorialFeedback::WrongCellEmpty) => "Esa casilla está vacía, pero todavía no toca rellenarla. Elige la de borde dorado.".into(),
+        (Language::En, TutorialFeedback::WrongCellEmpty) => "That cell is empty, but it's not the target step yet. Pick the gold-bordered cell.".into(),
+        (Language::Fr, TutorialFeedback::WrongCellEmpty) => "Cette case est vide, mais ce n'est pas la cible. Choisissez la case dorée.".into(),
+        (Language::Pt, TutorialFeedback::WrongCellEmpty) => "Essa célula está vazia, mas ainda não é o alvo. Escolha a de borda dourada.".into(),
 
         (Language::Es, TutorialFeedback::WrongConflict { digit, conflict_r, conflict_c }) => {
             format!("El {digit} no vale: choca con el {digit} en (F{}, C{}).", conflict_r + 1, conflict_c + 1)
@@ -1216,23 +1313,23 @@ pub fn format_tutorial_feedback(lang: Language, fb: &TutorialFeedback) -> String
             format!("{digit} doesn't clash right now, but it's not the forced logical choice. Check the clues!")
         }
         (Language::Fr, TutorialFeedback::WrongNotSolution { digit }) => {
-            format!("Le {digit} ne choque pas encore, mais ce n'est pas le choix logique. Regardez les indices !")
+            format!("Le {digit} n'est pas en conflit direct, mais ce n'est pas le choix logique. Regardez les indices !")
         }
         (Language::Pt, TutorialFeedback::WrongNotSolution { digit }) => {
             format!("O {digit} não conflita agora, mas não é a escolha lógica desta lição. Observe as pistas!")
         }
 
         (Language::Es, TutorialFeedback::GoodStep { digit, remaining }) => {
-            format!("✓ ¡Bien hecho! Colocado el {digit}. Faltan {remaining} paso(s): mira las notas actualizadas.")
+            format!("✔ ¡Bien hecho! Colocado el {digit}. Faltan {remaining} paso(s): mira las notas actualizadas.")
         }
         (Language::En, TutorialFeedback::GoodStep { digit, remaining }) => {
-            format!("✓ Nice! Placed {digit}. {remaining} step(s) left: check the updated notes.")
+            format!("✔ Nice! Placed {digit}. {remaining} step(s) left: check the updated notes.")
         }
         (Language::Fr, TutorialFeedback::GoodStep { digit, remaining }) => {
-            format!("✓ Bien joué ! {digit} placé. Encore {remaining} étape(s) : regardez les notes.")
+            format!("✔ Bien joué ! {digit} placé. Encore {remaining} étape(s) : regardez les notes.")
         }
         (Language::Pt, TutorialFeedback::GoodStep { digit, remaining }) => {
-            format!("✓ Muito bem! Colocado {digit}. Falta(m) {remaining} passo(s): veja as notas.")
+            format!("✔ Muito bem! Colocado {digit}. Falta(m) {remaining} passo(s): veja as notas.")
         }
 
         (Language::Es, TutorialFeedback::LessonComplete) => "★ ¡Lección completada! Excelente trabajo.".into(),
@@ -1287,10 +1384,20 @@ pub fn format_tutor_suggestion(lang: Language, sug: &TutorSuggestion) -> String 
         (Language::Fr, HintReason::HiddenSingleCol { col }) => format!("Sur la colonne {}, la seule place pour le {d} est (L{r}, C{c}).", col + 1),
         (Language::Pt, HintReason::HiddenSingleCol { col }) => format!("Na coluna {}, o único lugar válido para o {d} é (L{r}, C{c}).", col + 1),
 
-        (Language::Es, HintReason::AdvancedStep) => format!("Paso avanzado: prueba colocando {d} en (F{r}, C{c})."),
-        (Language::En, HintReason::AdvancedStep) => format!("Advanced step: try placing {d} at (R{r}, C{c})."),
-        (Language::Fr, HintReason::AdvancedStep) => format!("Étape avancée : essayez de placer {d} en (L{r}, C{c})."),
-        (Language::Pt, HintReason::AdvancedStep) => format!("Passo avançado: tente colocar {d} em (L{r}, C{c})."),
+        (Language::Es, HintReason::PointingPair { elim_digit, .. }) => format!("Candidatos bloqueados: en esa caja el {elim_digit} queda alineado y se descarta en (F{r}, C{c}), dejando solo el {d}."),
+        (Language::En, HintReason::PointingPair { elim_digit, .. }) => format!("Pointing candidates: {elim_digit} is locked in that box's line, eliminating it at (R{r}, C{c}) and forcing {d}."),
+        (Language::Fr, HintReason::PointingPair { elim_digit, .. }) => format!("Candidats alignés : le {elim_digit} est bloqué dans ce bloc, s'élimine en (L{r}, C{c}) et force le {d}."),
+        (Language::Pt, HintReason::PointingPair { elim_digit, .. }) => format!("Candidatos bloqueados: o {elim_digit} fica alinhado na caixa e é eliminado em (L{r}, C{c}), forçando o {d}."),
+
+        (Language::Es, HintReason::NakedPair { pair_a, pair_b }) => format!("Pareja desnuda ({pair_a}, {pair_b}): al descartarla de (F{r}, C{c}), solo queda el {d}."),
+        (Language::En, HintReason::NakedPair { pair_a, pair_b }) => format!("Naked pair ({pair_a}, {pair_b}): eliminating those two digits leaves only {d} at (R{r}, C{c})."),
+        (Language::Fr, HintReason::NakedPair { pair_a, pair_b }) => format!("Paire nue ({pair_a}, {pair_b}) : en les retirant de (L{r}, C{c}), il ne reste que le {d}."),
+        (Language::Pt, HintReason::NakedPair { pair_a, pair_b }) => format!("Par nu ({pair_a}, {pair_b}): eliminando ambos em (L{r}, C{c}), resta apenas o {d}."),
+
+        (Language::Es, HintReason::AdvancedStep) => format!("Requiere una técnica experta. Como pista directa, (F{r}, C{c}) es {d}."),
+        (Language::En, HintReason::AdvancedStep) => format!("Requires an expert technique. As a direct hint, (R{r}, C{c}) is {d}."),
+        (Language::Fr, HintReason::AdvancedStep) => format!("Technique experte requise. En indice direct, (L{r}, C{c}) vaut {d}."),
+        (Language::Pt, HintReason::AdvancedStep) => format!("Requer técnica avançada. Como dica direta, (L{r}, C{c}) é {d}."),
     }
 }
 
@@ -1324,12 +1431,18 @@ mod tests {
             HintReason::HiddenSingleBox { box_r: 1, box_c: 1 },
             HintReason::HiddenSingleRow { row: 2 },
             HintReason::HiddenSingleCol { col: 3 },
+            HintReason::PointingPair { box_r: 0, box_c: 1, elim_digit: 7 },
+            HintReason::NakedPair { pair_a: 2, pair_b: 5 },
             HintReason::AdvancedStep,
         ];
+        let forbidden = ['‖', '✕', '✦', '✓', '←', '↑', '→', '↓'];
         for lang in Language::ALL {
             for kind in kinds {
                 let (t, b, g) = lang.academy_lesson_copy(kind);
                 assert!(!t.is_empty() && !b.is_empty() && !g.is_empty());
+                for ch in forbidden {
+                    assert!(!t.contains(ch) && !b.contains(ch) && !g.contains(ch));
+                }
             }
             for reason in reasons {
                 let sug = TutorSuggestion {
@@ -1338,7 +1451,30 @@ mod tests {
                     digit: 5,
                     reason,
                 };
-                assert!(!format_tutor_suggestion(lang, &sug).is_empty());
+                let text = format_tutor_suggestion(lang, &sug);
+                assert!(!text.is_empty());
+                for ch in forbidden {
+                    assert!(!text.contains(ch));
+                }
+            }
+            for (k, d) in lang.help_controls_rows() {
+                for ch in forbidden {
+                    assert!(!k.contains(ch) && !d.contains(ch));
+                }
+            }
+            for s in [
+                lang.pause_btn(),
+                lang.clear_btn(),
+                lang.hint_btn(),
+                lang.check_btn(),
+                lang.tutor_btn(),
+                lang.tutor_card_title(),
+                lang.music_off_option(),
+                lang.shortcuts_bar(),
+            ] {
+                for ch in forbidden {
+                    assert!(!s.contains(ch), "glifo faltante {ch} en {s}");
+                }
             }
         }
     }

@@ -47,6 +47,17 @@ impl MusicTrack {
         }
     }
 
+    pub fn gain(&self) -> f32 {
+        match self {
+            MusicTrack::SakuraKoto => 0.72,
+            MusicTrack::CalmFocus => 0.95,
+            MusicTrack::DeepFocus => 0.95,
+            MusicTrack::ForestAnimals => 1.55,
+            MusicTrack::ZenRain => 1.05,
+            MusicTrack::LoFiChill => 1.45,
+        }
+    }
+
     pub fn next(&self) -> Self {
         let idx = Self::ALL.iter().position(|t| t == self).unwrap_or(0);
         Self::ALL[(idx + 1) % Self::ALL.len()]
@@ -80,17 +91,36 @@ struct BirdVoice {
     duration: f32,
     kind: u8, // 0 = trill warbler, 1 = cuckoo, 2 = distant chirp, 3 = owl
     pan: f32,
+    phase: f64,
+}
+
+#[inline]
+fn sanitize(v: f32) -> f32 {
+    if v.is_finite() {
+        v
+    } else {
+        0.0
+    }
 }
 
 pub struct SynthState {
     sample_rate: f32,
     track: MusicTrack,
+    pending_track: Option<MusicTrack>,
+    track_fade: f32,
     music_enabled: bool,
     sfx_enabled: bool,
     target_volume: f32,
     current_volume: f32,
     time: f64,
     rng_state: u64,
+    // Acumuladores de fase para DeepFocus (evita deriva/sirena al crecer `t`)
+    deep_phase_l: f64,
+    deep_phase_r: f64,
+    deep_phase_mid_l: f64,
+    deep_phase_mid_r: f64,
+    deep_phase_hi_l: f64,
+    deep_phase_hi_r: f64,
     // Filtros de ruido para lluvia/viento/bosque
     lp_l: f32,
     lp_r: f32,
@@ -131,6 +161,8 @@ impl SynthState {
         Self {
             sample_rate: sr,
             track,
+            pending_track: None,
+            track_fade: 1.0,
             music_enabled,
             sfx_enabled,
             target_volume: volume.clamp(0.0, 1.0),
@@ -141,6 +173,12 @@ impl SynthState {
             },
             time: 0.0,
             rng_state: 0x9e37_79b9_7f4a_7c15,
+            deep_phase_l: 0.0,
+            deep_phase_r: 0.0,
+            deep_phase_mid_l: 0.0,
+            deep_phase_mid_r: 0.0,
+            deep_phase_hi_l: 0.0,
+            deep_phase_hi_r: 0.0,
             lp_l: 0.0,
             lp_r: 0.0,
             bp_l: 0.0,
@@ -151,19 +189,27 @@ impl SynthState {
             delay_pos_r: 0,
             delay_lp_l: 0.0,
             delay_lp_r: 0.0,
-            birds: Vec::new(),
+            birds: Vec::with_capacity(16),
             next_bird_time: 0.05,
             drop_age: 10.0,
             drop_freq: 920.0,
             drop_pan: 0.0,
             next_drop_time: 0.3,
-            sfx_voices: Vec::new(),
+            sfx_voices: Vec::with_capacity(8),
             level_meter: 0.0,
         }
     }
 
     pub fn set_track(&mut self, track: MusicTrack) {
-        self.track = track;
+        if self.track != track || self.pending_track.is_some() {
+            if self.current_volume <= 0.001 {
+                self.track = track;
+                self.pending_track = None;
+                self.track_fade = 1.0;
+            } else {
+                self.pending_track = Some(track);
+            }
+        }
     }
 
     pub fn set_enabled(&mut self, enabled: bool) {
@@ -190,7 +236,7 @@ impl SynthState {
             SfxKind::PlaceDigit => 0.14,
             SfxKind::NoteToggle => 0.07,
             SfxKind::Error => 0.24,
-            SfxKind::UnitComplete => 0.65,
+            SfxKind::UnitComplete => 0.78,
             SfxKind::Victory => 1.35,
         };
         if self.sfx_voices.len() >= 8 {
@@ -213,7 +259,6 @@ impl SynthState {
     }
 
     fn synth_sakura_koto(&self, t: f64) -> (f32, f32) {
-        // Escala japonesa Hirajoshi: D4, E4, F4, A4, Bb4, D5, E5, F5, A5
         const MELODY: [f32; 16] = [
             293.66, 440.00, 349.23, 466.16, 440.00, 329.63, 293.66, 587.33,
             440.00, 466.16, 587.33, 659.25, 440.00, 349.23, 329.63, 293.66,
@@ -225,18 +270,19 @@ impl SynthState {
         let pos = (t % beat_len) as f32;
         let freq = MELODY[idx % MELODY.len()];
 
-        // Pulsación tipo koto (ataque rápido, armónicos cálidos)
         let attack = (pos / 0.008).min(1.0);
-        let env = attack * (-pos * 4.2).exp();
+        let tail = ((beat_len as f32 - pos) / 0.025).clamp(0.0, 1.0);
+        let env = attack * tail * (-pos * 4.2).exp();
         let p = (TAU * freq) * pos;
-        let koto = (p.sin() + 0.42 * (p * 2.0).sin() * (-pos * 3.5).exp()
+        let koto = (p.sin()
+            + 0.42 * (p * 2.0).sin() * (-pos * 3.5).exp()
             + 0.18 * (p * 3.0).sin() * (-pos * 6.0).exp())
             * env
             * 0.24;
 
-        // Campana de viento suave cada 4 tiempos
         let chime_pos = (t % (beat_len * 4.0)) as f32;
-        let chime_env = (chime_pos / 0.015).min(1.0) * (-chime_pos * 1.9).exp();
+        let chime_tail = ((beat_len as f32 * 4.0 - chime_pos) / 0.03).clamp(0.0, 1.0);
+        let chime_env = (chime_pos / 0.015).min(1.0) * chime_tail * (-chime_pos * 1.9).exp();
         let chime_freq = if (idx / 4).is_multiple_of(2) {
             1174.66
         } else {
@@ -244,7 +290,6 @@ impl SynthState {
         };
         let chime = (TAU * chime_freq * chime_pos).sin() * chime_env * 0.05;
 
-        // Drone suave tipo shakuhachi en el fondo
         let bass_f = BASS[(idx / 4) % BASS.len()];
         let pad_lfo = 0.85 + 0.15 * (t * 0.35).sin() as f32;
         let pad = ((TAU64 * bass_f as f64 * t).sin() * 0.10
@@ -258,7 +303,6 @@ impl SynthState {
     }
 
     fn synth_calm_focus(&self, t: f64) -> (f32, f32) {
-        // Progresión cálida: Cmaj9 -> Fmaj7 -> Am9 -> G6
         const CHORDS: [[f32; 4]; 4] = [
             [261.63, 329.63, 392.00, 493.88],
             [174.61, 220.00, 261.63, 329.63],
@@ -269,7 +313,6 @@ impl SynthState {
         let bar = (t / bar_len) as usize % CHORDS.len();
         let chord = CHORDS[bar];
 
-        // Pad cálido estéreo
         let mut pad_l = 0.0_f32;
         let mut pad_r = 0.0_f32;
         let bar_pos = (t % bar_len) as f32;
@@ -282,13 +325,16 @@ impl SynthState {
         pad_l *= 0.045 * bar_env;
         pad_r *= 0.045 * bar_env;
 
-        // Arpegio tipo piano eléctrico Rhodes
         let step_len = 0.45_f64;
         let step = (t / step_len) as usize;
         let pos = (t % step_len) as f32;
         let note_f = chord[step % 4] * if (step / 4).is_multiple_of(2) { 1.0 } else { 2.0 };
-        let env = (pos / 0.012).min(1.0) * (-pos * 3.1).exp();
-        let rhodes = ((TAU * note_f * pos).sin() + 0.22 * (TAU * note_f * 2.0 * pos).sin() * (-pos * 6.0).exp())
+        let attack = (pos / 0.012).min(1.0);
+        // Fundido suave al final del paso para evitar clics (M10)
+        let tail = ((step_len as f32 - pos) / 0.025).clamp(0.0, 1.0);
+        let env = attack * tail * (-pos * 3.1).exp();
+        let rhodes = ((TAU * note_f * pos).sin()
+            + 0.22 * (TAU * note_f * 2.0 * pos).sin() * (-pos * 6.0).exp())
             * env
             * 0.14;
 
@@ -296,23 +342,33 @@ impl SynthState {
         (pad_l + rhodes * (1.0 - pan), pad_r + rhodes * (1.0 + pan))
     }
 
-    fn synth_deep_focus(&self, t: f64) -> (f32, f32) {
-        // Concentración máxima: drone armónico profundo con ligera modulación alfa (~10 Hz L/R)
-        let base = 110.0_f64; // A2 cálido
+    fn synth_deep_focus(&mut self, t: f64, dt: f32) -> (f32, f32) {
+        // Fase acumulada muestra a muestra (evita efecto sirena al crecer `t`, A6)
+        let base = 110.0_f64;
         let drift = (t * 0.09).sin() * 2.0;
+        let dt64 = dt as f64;
         let lfo = 0.8 + 0.2 * (t * 0.14).cos() as f32;
 
-        let l_drone = (TAU64 * (base - 5.0 + drift) * t).sin() as f32 * 0.13
-            + (TAU64 * (base * 1.5) * t).sin() as f32 * 0.07
-            + (TAU64 * (base * 2.0) * t).sin() as f32 * 0.04;
-        let r_drone = (TAU64 * (base + 5.0 + drift) * t).sin() as f32 * 0.13
-            + (TAU64 * (base * 1.5 + 0.25) * t).sin() as f32 * 0.07
-            + (TAU64 * (base * 2.0 - 0.25) * t).sin() as f32 * 0.04;
+        self.deep_phase_l = (self.deep_phase_l + TAU64 * (base - 5.0 + drift) * dt64) % TAU64;
+        self.deep_phase_r = (self.deep_phase_r + TAU64 * (base + 5.0 + drift) * dt64) % TAU64;
+        self.deep_phase_mid_l = (self.deep_phase_mid_l + TAU64 * (base * 1.5) * dt64) % TAU64;
+        self.deep_phase_mid_r =
+            (self.deep_phase_mid_r + TAU64 * (base * 1.5 + 0.25) * dt64) % TAU64;
+        self.deep_phase_hi_l = (self.deep_phase_hi_l + TAU64 * (base * 2.0) * dt64) % TAU64;
+        self.deep_phase_hi_r =
+            (self.deep_phase_hi_r + TAU64 * (base * 2.0 - 0.25) * dt64) % TAU64;
 
-        // Armónico cristalino muy espaciado cada 4 segundos
+        let l_drone = self.deep_phase_l.sin() as f32 * 0.13
+            + self.deep_phase_mid_l.sin() as f32 * 0.07
+            + self.deep_phase_hi_l.sin() as f32 * 0.04;
+        let r_drone = self.deep_phase_r.sin() as f32 * 0.13
+            + self.deep_phase_mid_r.sin() as f32 * 0.07
+            + self.deep_phase_hi_r.sin() as f32 * 0.04;
+
         let pulse_len = 4.0_f64;
         let pos = (t % pulse_len) as f32;
-        let env = (pos / 0.25).min(1.0) * (-pos * 1.1).exp();
+        let tail = ((pulse_len as f32 - pos) / 0.08).clamp(0.0, 1.0);
+        let env = (pos / 0.25).min(1.0) * tail * (-pos * 1.1).exp();
         let high_f = if ((t / pulse_len) as usize).is_multiple_of(2) {
             440.0
         } else {
@@ -324,7 +380,6 @@ impl SynthState {
     }
 
     fn synth_forest_animals(&mut self, t: f64, dt: f32) -> (f32, f32) {
-        // 1. Brisa suave de bosque (ruido filtrado estéreo)
         let n_l = self.next_noise();
         let n_r = self.next_noise();
         self.lp_l += (n_l - self.lp_l) * 0.025;
@@ -333,82 +388,81 @@ impl SynthState {
         let mut l = self.lp_l * 0.16 * breeze_mod;
         let mut r = self.lp_r * 0.16 * breeze_mod;
 
-        // 2. Grillos suaves lejanos (armónico alto modulado)
         let cricket_env = ((t * 3.1).sin().max(0.0) * (t * 0.35).sin().max(0.0)) as f32;
         let cricket = (TAU64 * 3820.0 * t).sin() as f32 * cricket_env * 0.008;
         l += cricket * 0.7;
         r += cricket * 1.1;
 
-        // 3. Programar cantos de pájaros y búho ocasional
         if t >= self.next_bird_time {
             let pick = ((self.next_noise() + 1.0) * 2.0) as u8;
             let pan = self.next_noise() * 0.65;
             let duration = match pick {
-                0 => 0.45, // trino
-                1 => 0.55, // cucú
-                2 => 0.24, // gorjeo
-                _ => 0.95, // búho
+                0 => 0.45,
+                1 => 0.55,
+                2 => 0.24,
+                _ => 0.95,
             };
             self.birds.push(BirdVoice {
                 start_time: t,
                 duration,
                 kind: pick.min(3),
                 pan,
+                phase: 0.0,
             });
             let gap = 1.0 + (self.next_noise() + 1.0) * 0.85;
             self.next_bird_time = t + gap as f64;
         }
 
-        // 4. Sintetizar voces activas de animales
+        let dt64 = dt as f64;
         self.birds.retain(|b| (t - b.start_time) < b.duration as f64);
-        for b in &self.birds {
-            let age = (t - b.start_time) as f32;
-            let u = age / b.duration;
+        for b in &mut self.birds {
+            let age = ((t - b.start_time) as f32).max(0.0);
+            let u = (age / b.duration).clamp(0.0, 1.0);
             let sig = match b.kind {
                 0 => {
-                    // Trino de pájaro cantante
+                    // Trino de pájaro con fase acumulada (M12)
                     let freq = 2200.0 + 750.0 * (age * 28.0).sin() + 300.0 * (1.0 - u);
-                    let env = (u * 8.0).min(1.0) * ((1.0 - u) * 3.0).min(1.0);
-                    (TAU * freq * age).sin() * env * 0.06
+                    b.phase = (b.phase + TAU64 * freq as f64 * dt64) % TAU64;
+                    let env = (u * 8.0).min(1.0) * ((1.0 - u) * 3.0).clamp(0.0, 1.0);
+                    b.phase.sin() as f32 * env * 0.06
                 }
                 1 => {
-                    // Cucú clásico ("cu-cú": tercera menor descendente)
+                    // Cucú con base clamped a >= 0.0 antes de powf (fix crítico C1)
                     if u < 0.42 {
-                        let a = age / (b.duration * 0.42);
-                        let env = (a * 6.0).min(1.0) * (1.0 - a).powf(0.7);
+                        let a = (age / (b.duration * 0.42)).clamp(0.0, 1.0);
+                        let env = (a * 6.0).min(1.0) * (1.0 - a).max(0.0).powf(0.7);
                         (TAU * 784.0 * age).sin() * env * 0.09
                     } else if u > 0.52 {
-                        let age2 = age - b.duration * 0.52;
-                        let a = age2 / (b.duration * 0.48);
-                        let env = (a * 6.0).min(1.0) * (1.0 - a).powf(0.8);
+                        let age2 = (age - b.duration * 0.52).max(0.0);
+                        let a = (age2 / (b.duration * 0.48)).clamp(0.0, 1.0);
+                        let env = (a * 6.0).min(1.0) * (1.0 - a).max(0.0).powf(0.8);
                         (TAU * 622.25 * age2).sin() * env * 0.09
                     } else {
                         0.0
                     }
                 }
                 2 => {
-                    // Gorjeo agudo lejano
+                    // Gorjeo con fase acumulada
                     let freq = 2850.0 + 1150.0 * (1.0 - u);
-                    let env = (u * 10.0).min(1.0) * (1.0 - u).powf(1.5);
-                    (TAU * freq * age).sin() * env * 0.045
+                    b.phase = (b.phase + TAU64 * freq as f64 * dt64) % TAU64;
+                    let env = (u * 10.0).min(1.0) * (1.0 - u).max(0.0).powf(1.5);
+                    b.phase.sin() as f32 * env * 0.045
                 }
                 _ => {
-                    // Búho suave (dos notas graves F4 -> D4)
                     let freq = if u < 0.45 { 349.23 } else { 293.66 };
-                    let env = (u * 5.0).min(1.0) * ((1.0 - u) * 2.5).min(1.0);
-                    (TAU * freq * age).sin() * env * 0.085
+                    b.phase = (b.phase + TAU64 * freq * dt64) % TAU64;
+                    let env = (u * 5.0).min(1.0) * ((1.0 - u) * 2.5).clamp(0.0, 1.0);
+                    b.phase.sin() as f32 * env * 0.085
                 }
             };
             l += sig * (1.0 - b.pan * 0.55);
             r += sig * (1.0 + b.pan * 0.55);
         }
 
-        let _ = dt;
         (l, r)
     }
 
     fn synth_zen_rain(&mut self, t: f64, dt: f32) -> (f32, f32) {
-        // Lluvia estéreo suave (ruido rosa/marrón filtrado)
         let n_l = self.next_noise();
         let n_r = self.next_noise();
         self.lp_l += (n_l - self.lp_l) * 0.09;
@@ -418,7 +472,6 @@ impl SynthState {
         let rain_l = (self.lp_l - self.bp_l) * 0.24;
         let rain_r = (self.lp_r - self.bp_r) * 0.24;
 
-        // Gota de agua ocasional
         if t >= self.next_drop_time {
             self.drop_age = 0.0;
             self.drop_freq = 780.0 + (self.next_noise() + 1.0) * 320.0;
@@ -434,9 +487,9 @@ impl SynthState {
             0.0
         };
 
-        // Cuenco tibetano muy suave cada 6 segundos
         let bowl_pos = (t % 6.0) as f32;
-        let bowl_env = (bowl_pos / 0.08).min(1.0) * (-bowl_pos * 0.65).exp();
+        let bowl_tail = ((6.0 - bowl_pos) / 0.08).clamp(0.0, 1.0);
+        let bowl_env = (bowl_pos / 0.08).min(1.0) * bowl_tail * (-bowl_pos * 0.65).exp();
         let bowl = ((TAU * 220.0 * bowl_pos).sin() * 0.06
             + (TAU * 441.5 * bowl_pos).sin() * 0.025)
             * bowl_env;
@@ -448,28 +501,26 @@ impl SynthState {
     }
 
     fn synth_lofi_chill(&mut self, t: f64) -> (f32, f32) {
-        // 72 BPM -> 0.833 s por tiempo
         const CHORDS: [[f32; 4]; 4] = [
-            [146.83, 220.00, 261.63, 329.63], // Dm7
-            [196.00, 246.94, 293.66, 349.23], // G7
-            [130.81, 196.00, 246.94, 293.66], // Cmaj9
-            [110.00, 164.81, 196.00, 261.63], // Am7
+            [146.83, 220.00, 261.63, 329.63],
+            [196.00, 246.94, 293.66, 349.23],
+            [130.81, 196.00, 246.94, 293.66],
+            [110.00, 164.81, 196.00, 261.63],
         ];
         let beat_len = 60.0 / 72.0_f64;
         let beat = (t / beat_len) as usize;
         let beat_pos = (t % beat_len) as f32;
         let chord = CHORDS[(beat / 4) % CHORDS.len()];
 
-        // Acordes cálidos ligeramente amortiguados
         let mut keys = 0.0_f32;
         let bar_pos = (t % (beat_len * 4.0)) as f32;
-        let chord_env = (bar_pos / 0.06).min(1.0) * (-bar_pos * 0.55).exp();
+        let chord_tail = ((beat_len as f32 * 4.0 - bar_pos) / 0.04).clamp(0.0, 1.0);
+        let chord_env = (bar_pos / 0.06).min(1.0) * chord_tail * (-bar_pos * 0.55).exp();
         for &f in &chord {
             keys += (TAU64 * f as f64 * t).sin() as f32;
         }
         keys *= 0.055 * chord_env;
 
-        // Bombo suave en tiempos 0 y 2
         let kick = if beat.is_multiple_of(2) && beat_pos < 0.16 {
             let env = (-beat_pos * 22.0).exp();
             let f = 52.0 + 75.0 * (-beat_pos * 30.0).exp();
@@ -478,7 +529,6 @@ impl SynthState {
             0.0
         };
 
-        // Escobilla / textura suave en contratiempo
         let n = self.next_noise();
         self.lp_l += (n - self.lp_l) * 0.18;
         let brush = if beat % 2 == 1 && beat_pos < 0.07 {
@@ -494,6 +544,8 @@ impl SynthState {
     fn mix_sfx(&mut self, dt: f32) -> (f32, f32) {
         let mut out_l = 0.0_f32;
         let mut out_r = 0.0_f32;
+        // Escalar SFX con el volumen general para evitar picos bruscos (M14)
+        let sfx_gain = 0.22 + 0.68 * self.target_volume;
         for v in &mut self.sfx_voices {
             let t = v.age;
             let sig = match v.kind {
@@ -512,34 +564,39 @@ impl SynthState {
                     (TAU * f * t).sin() * env * 0.22
                 }
                 SfxKind::UnitComplete => {
+                    // Sumar todas las notas activas para que su cola resuene completa (M10)
                     const NOTES: [f32; 3] = [523.25, 659.25, 783.99];
-                    let idx = (t / 0.11).floor() as usize;
-                    if idx < NOTES.len() {
-                        let local = t - idx as f32 * 0.11;
-                        let env = (-local * 6.0).exp();
-                        (TAU * NOTES[idx] * local).sin() * env * 0.20
-                    } else {
-                        0.0
+                    let mut acc = 0.0_f32;
+                    for (i, &freq) in NOTES.iter().enumerate() {
+                        let start = i as f32 * 0.11;
+                        if t >= start {
+                            let local = t - start;
+                            let env = (local / 0.008).min(1.0) * (-local * 5.2).exp();
+                            acc += (TAU * freq * local).sin() * env * 0.14;
+                        }
                     }
+                    acc
                 }
                 SfxKind::Victory => {
                     const NOTES: [f32; 5] = [523.25, 659.25, 783.99, 1046.50, 1318.51];
-                    let idx = (t / 0.14).floor() as usize;
-                    if idx < NOTES.len() {
-                        let local = t - idx as f32 * 0.14;
-                        let env = (-local * 3.8).exp();
-                        (TAU * NOTES[idx] * local).sin() * env * 0.22
-                    } else {
-                        0.0
+                    let mut acc = 0.0_f32;
+                    for (i, &freq) in NOTES.iter().enumerate() {
+                        let start = i as f32 * 0.14;
+                        if t >= start {
+                            let local = t - start;
+                            let env = (local / 0.01).min(1.0) * (-local * 3.8).exp();
+                            acc += (TAU * freq * local).sin() * env * 0.13;
+                        }
                     }
+                    acc
                 }
             };
-            out_l += sig;
-            out_r += sig;
+            out_l += sig * sfx_gain;
+            out_r += sig * sfx_gain;
             v.age += dt;
         }
         self.sfx_voices.retain(|v| v.age < v.duration);
-        (out_l, out_r)
+        (sanitize(out_l), sanitize(out_r))
     }
 
     pub fn next_stereo_sample(&mut self) -> (f32, f32) {
@@ -547,19 +604,33 @@ impl SynthState {
         let t = self.time;
         self.time += dt as f64;
 
-        // Rampa suave de volumen para evitar clics al silenciar o cambiar volumen
+        // Rampa de volumen independiente de la frecuencia de muestreo (~35ms)
+        let ramp = (dt / 0.035).clamp(0.0, 1.0);
         let desired = if self.music_enabled {
             self.target_volume
         } else {
             0.0
         };
-        self.current_volume += (desired - self.current_volume) * 0.004;
+        self.current_volume += (desired - self.current_volume) * ramp;
 
-        let (raw_l, raw_r) = if self.current_volume > 0.0005 {
+        // Fundido suave al cambiar de pista (~40ms, M10)
+        let fade_step = dt / 0.04;
+        if let Some(next_t) = self.pending_track {
+            self.track_fade = (self.track_fade - fade_step).max(0.0);
+            if self.track_fade <= 0.001 {
+                self.track = next_t;
+                self.pending_track = None;
+            }
+        } else if self.track_fade < 1.0 {
+            self.track_fade = (self.track_fade + fade_step).min(1.0);
+        }
+
+        let gain = self.track.gain();
+        let (mut raw_l, mut raw_r) = if self.current_volume > 0.0005 && self.track_fade > 0.0005 {
             match self.track {
                 MusicTrack::SakuraKoto => self.synth_sakura_koto(t),
                 MusicTrack::CalmFocus => self.synth_calm_focus(t),
-                MusicTrack::DeepFocus => self.synth_deep_focus(t),
+                MusicTrack::DeepFocus => self.synth_deep_focus(t, dt),
                 MusicTrack::ForestAnimals => self.synth_forest_animals(t, dt),
                 MusicTrack::ZenRain => self.synth_zen_rain(t, dt),
                 MusicTrack::LoFiChill => self.synth_lofi_chill(t),
@@ -568,13 +639,16 @@ impl SynthState {
             (0.0, 0.0)
         };
 
-        // Reverb / delay estéreo suave
-        let dl = self.delay_l[self.delay_pos_l];
-        let dr = self.delay_r[self.delay_pos_r];
-        self.delay_lp_l += (dl - self.delay_lp_l) * 0.35;
-        self.delay_lp_r += (dr - self.delay_lp_r) * 0.35;
-        self.delay_l[self.delay_pos_l] = raw_l + self.delay_lp_r * 0.28;
-        self.delay_r[self.delay_pos_r] = raw_r + self.delay_lp_l * 0.28;
+        raw_l = sanitize(raw_l * gain * self.track_fade);
+        raw_r = sanitize(raw_r * gain * self.track_fade);
+
+        // Reverb / delay estéreo protegido contra NaN (C1)
+        let dl = sanitize(self.delay_l[self.delay_pos_l]);
+        let dr = sanitize(self.delay_r[self.delay_pos_r]);
+        self.delay_lp_l = sanitize(self.delay_lp_l + (dl - self.delay_lp_l) * 0.35);
+        self.delay_lp_r = sanitize(self.delay_lp_r + (dr - self.delay_lp_r) * 0.35);
+        self.delay_l[self.delay_pos_l] = sanitize(raw_l + self.delay_lp_r * 0.28);
+        self.delay_r[self.delay_pos_r] = sanitize(raw_r + self.delay_lp_l * 0.28);
         self.delay_pos_l = (self.delay_pos_l + 1) % self.delay_l.len();
         self.delay_pos_r = (self.delay_pos_r + 1) % self.delay_r.len();
 
@@ -582,11 +656,11 @@ impl SynthState {
         let music_r = (raw_r + dr * 0.28) * self.current_volume;
 
         let (sfx_l, sfx_r) = self.mix_sfx(dt);
-        let out_l = (music_l + sfx_l).tanh();
-        let out_r = (music_r + sfx_r).tanh();
+        let out_l = sanitize((music_l + sfx_l).tanh());
+        let out_r = sanitize((music_r + sfx_r).tanh());
 
         let peak = out_l.abs().max(out_r.abs());
-        self.level_meter = self.level_meter * 0.998 + peak * 0.002;
+        self.level_meter = sanitize(self.level_meter * 0.998 + peak * 0.002);
         (out_l, out_r)
     }
 }
@@ -748,7 +822,34 @@ mod tests {
                 assert!((-1.0..=1.0).contains(&l) && (-1.0..=1.0).contains(&r));
                 peak = peak.max(l.abs()).max(r.abs());
             }
-            assert!(peak > 0.005, "la pista {track:?} no produjo audio suficiente ({peak})");
+            assert!(
+                peak > 0.005,
+                "la pista {track:?} no produjo audio suficiente ({peak})"
+            );
+        }
+    }
+
+    #[test]
+    fn forest_animals_60s_no_nan_44k_and_48k() {
+        for sr in [44_100.0_f32, 48_000.0_f32] {
+            let mut synth = SynthState::new(sr, MusicTrack::ForestAnimals, true, 0.8, false);
+            let total = (sr * 60.0) as usize;
+            for _ in 0..total {
+                let (l, r) = synth.next_stereo_sample();
+                assert!(l.is_finite() && r.is_finite(), "NaN/Inf detectado en sr={sr}");
+                assert!((-1.0..=1.0).contains(&l) && (-1.0..=1.0).contains(&r));
+            }
+        }
+    }
+
+    #[test]
+    fn deep_focus_stable_at_large_time() {
+        let mut synth = SynthState::new(44_100.0, MusicTrack::DeepFocus, true, 0.7, false);
+        synth.time = 3600.0;
+        for _ in 0..4096 {
+            let (l, r) = synth.next_stereo_sample();
+            assert!(l.is_finite() && r.is_finite());
+            assert!((-1.0..=1.0).contains(&l) && (-1.0..=1.0).contains(&r));
         }
     }
 
@@ -773,10 +874,10 @@ mod tests {
             SfxKind::Victory,
         ];
         for kind in kinds {
-            let mut synth = SynthState::new(44_100.0, MusicTrack::SakuraKoto, false, 0.0, true);
+            let mut synth = SynthState::new(44_100.0, MusicTrack::SakuraKoto, false, 0.5, true);
             synth.play_sfx(kind);
             let mut peak = 0.0_f32;
-            for _ in 0..2048 {
+            for _ in 0..4096 {
                 let (l, r) = synth.next_stereo_sample();
                 assert!(l.is_finite() && r.is_finite());
                 assert!((-1.0..=1.0).contains(&l) && (-1.0..=1.0).contains(&r));

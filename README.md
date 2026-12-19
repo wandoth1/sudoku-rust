@@ -10,6 +10,14 @@ Download **`Sudoku.exe`** from [Releases](https://github.com/wandoth1/sudoku-rus
 .\Sudoku.exe
 ```
 
+## What's New in v0.7.0
+
+- **Explained Mistakes**: when you place a wrong digit, the game explains *why* — exact rule conflict (row/column/3×3 box + highlights the conflicting cell), dead-end cell left with 0 candidates, or contradiction with the unique solution.
+- **Upgraded Tutor**: now recognizes **Pointing Candidates** and **Naked Pairs**, and honestly tells you when an expert technique is required.
+- **Audio Hardening**: fixed the `Forest & Animals` NaN bug (verified across 60s at 44.1 & 48 kHz), eliminated `Maximum Focus` siren phase drift and bird trill drift, added smooth 40ms track crossfades, full ringing tails on chimes/victory, and balanced loudness across all 6 tracks.
+- **UI & Input Polish**: replaced missing glyphs with crisp supported icons (`⏸ ✖ ✨ ✔ ⬆⬇⬅➡`), switched all modals to true opaque blocking `egui::Modal`s, moved Tutor banner so the 3×3 numpad stays visible at `880×660`, fixed keyboard input focus (`wants_keyboard_input()`), added AZERTY physical digit support, ignored held-key repeat on `H`/hints, added Japanese Indigo user digits in Sakura & Sepia for unmistakable contrast against errors, and throttled repaints when unfocused or paused.
+- **Fair Records & Safe Saves**: atomic writes with `.bak` backup, UTF-8 BOM stripping, corrupt-file protection, and unranked marking for assisted or replayed boards.
+
 ## Highlights
 
 - **Interactive Beginner Academy (`F2`)**: 5 hands-on playable lessons (*Last in Row*, *Last in 3×3 Box*, *Cross-Hatching* with visual `×` blockers, *Naked Single*, and *Notes & Chain Reaction*) with instant mistake feedback and saved progress.

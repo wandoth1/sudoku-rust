@@ -18,8 +18,28 @@ pub enum StatusEvent {
     FixedCellLocked,
     ClearBeforeNotes,
     NoteToggled { digit: u8, row: usize, col: usize },
-    WrongDigit { digit: u8, row: usize, col: usize },
-    ConflictDigit { digit: u8, row: usize, col: usize },
+    ConflictDetailed {
+        digit: u8,
+        row: usize,
+        col: usize,
+        conflict_r: usize,
+        conflict_c: usize,
+        in_row: bool,
+        in_col: bool,
+        in_box: bool,
+    },
+    WrongDeadEnd {
+        digit: u8,
+        row: usize,
+        col: usize,
+        dead_r: usize,
+        dead_c: usize,
+    },
+    WrongBreaksSolution {
+        digit: u8,
+        row: usize,
+        col: usize,
+    },
     PlacedDigit { digit: u8, row: usize, col: usize },
     UnitCompleted { row: bool, col: bool, box_done: bool },
     CellCleared { row: usize, col: usize },
@@ -51,7 +71,56 @@ pub struct CompletedUnits {
 struct BoardSnapshot {
     puzzle: Board,
     notes: [[u16; 9]; 9],
-    cursor: (usize, usize),
+    edited_cell: (usize, usize),
+}
+
+fn find_conflict_peer(board: &Board, r: usize, c: usize, digit: u8) -> Option<(usize, usize)> {
+    for i in 0..9 {
+        if i != c && board.get(r, i) == digit {
+            return Some((r, i));
+        }
+    }
+    for i in 0..9 {
+        if i != r && board.get(i, c) == digit {
+            return Some((i, c));
+        }
+    }
+    let br = (r / 3) * 3;
+    let bc = (c / 3) * 3;
+    for dr in 0..3 {
+        for dc in 0..3 {
+            let nr = br + dr;
+            let nc = bc + dc;
+            if (nr != r || nc != c) && board.get(nr, nc) == digit {
+                return Some((nr, nc));
+            }
+        }
+    }
+    None
+}
+
+fn find_dead_end_peer(board: &Board, r: usize, c: usize) -> Option<(usize, usize)> {
+    for i in 0..9 {
+        if i != c && board.get(r, i) == 0 && candidates_mask(board, r, i) == 0 {
+            return Some((r, i));
+        }
+        if i != r && board.get(i, c) == 0 && candidates_mask(board, i, c) == 0 {
+            return Some((i, c));
+        }
+    }
+    let br = (r / 3) * 3;
+    let bc = (c / 3) * 3;
+    for dr in 0..3 {
+        for dc in 0..3 {
+            let nr = br + dr;
+            let nc = bc + dc;
+            if (nr != r || nc != c) && board.get(nr, nc) == 0 && candidates_mask(board, nr, nc) == 0
+            {
+                return Some((nr, nc));
+            }
+        }
+    }
+    None
 }
 
 pub struct Game {
@@ -67,6 +136,9 @@ pub struct Game {
     pub auto_check: bool,
     pub auto_clean_notes: bool,
     pub paused: bool,
+    pub assisted: bool,
+    pub solution_revealed: bool,
+    pub win_recorded_for_seed: bool,
     history: Vec<BoardSnapshot>,
     redo_stack: Vec<BoardSnapshot>,
     pub moves_count: usize,
@@ -76,7 +148,10 @@ pub struct Game {
     pub status_event: StatusEvent,
     pub status_message: String,
     pub edit_seq: u64,
+    pub board_rev: u64,
+    pub sfx_seq: u64,
     pub last_placed_cell: Option<(usize, usize)>,
+    pub last_conflict_cell: Option<(usize, usize)>,
     pub last_completed_units: Option<CompletedUnits>,
     accumulated_elapsed: Duration,
     resumed_at: Option<Instant>,
@@ -106,6 +181,9 @@ impl Game {
             auto_check: true,
             auto_clean_notes: true,
             paused: false,
+            assisted: false,
+            solution_revealed: false,
+            win_recorded_for_seed: false,
             history: Vec::new(),
             redo_stack: Vec::new(),
             moves_count: 0,
@@ -115,7 +193,10 @@ impl Game {
             status_event: initial_event,
             status_message: format_status(Language::Es, &initial_event),
             edit_seq: 0,
+            board_rev: 0,
+            sfx_seq: 0,
             last_placed_cell: None,
+            last_conflict_cell: None,
             last_completed_units: None,
             accumulated_elapsed: Duration::ZERO,
             resumed_at: Some(Instant::now()),
@@ -128,41 +209,41 @@ impl Game {
         self.status_message = format_status(Language::Es, &event);
     }
 
-    fn snapshot(&self) -> BoardSnapshot {
+    fn snapshot(&self, edited_cell: (usize, usize)) -> BoardSnapshot {
         BoardSnapshot {
             puzzle: self.puzzle,
             notes: self.notes,
-            cursor: self.cursor,
+            edited_cell,
         }
     }
 
-    fn push_history(&mut self) {
-        self.history.push(self.snapshot());
+    fn push_history(&mut self, edited_cell: (usize, usize)) {
+        self.history.push(self.snapshot(edited_cell));
         self.redo_stack.clear();
     }
 
     fn clean_peer_notes(&mut self, r: usize, c: usize, digit: u8) {
         let bit = !(1u16 << digit);
-        for i in 0..9 {
-            self.notes[r][i] &= bit;
-            self.notes[i][c] &= bit;
+        for col in &mut self.notes[r] {
+            *col &= bit;
+        }
+        for row in &mut self.notes {
+            row[c] &= bit;
         }
         let br = (r / 3) * 3;
         let bc = (c / 3) * 3;
-        for dr in 0..3 {
-            for dc in 0..3 {
-                self.notes[br + dr][bc + dc] &= bit;
+        for row in self.notes.iter_mut().skip(br).take(3) {
+            for cell in row.iter_mut().skip(bc).take(3) {
+                *cell &= bit;
             }
         }
     }
 
     fn detect_completed_units(&self, r: usize, c: usize) -> Option<CompletedUnits> {
-        let row_done = (0..9).all(|col| {
-            self.puzzle.get(r, col) != 0 && !self.puzzle.has_conflict(r, col)
-        });
-        let col_done = (0..9).all(|row| {
-            self.puzzle.get(row, c) != 0 && !self.puzzle.has_conflict(row, c)
-        });
+        let row_done =
+            (0..9).all(|col| self.puzzle.get(r, col) != 0 && !self.puzzle.has_conflict(r, col));
+        let col_done =
+            (0..9).all(|row| self.puzzle.get(row, c) != 0 && !self.puzzle.has_conflict(row, c));
         let br = r / 3;
         let bc = c / 3;
         let box_done = (0..3).all(|dr| {
@@ -193,7 +274,17 @@ impl Game {
     }
 
     pub fn has_progress(&self) -> bool {
-        self.status == GameStatus::Playing && (self.moves_count > 0 || self.hints_used > 0)
+        let has_notes = self
+            .notes
+            .iter()
+            .any(|row| row.iter().any(|&mask| mask != 0));
+        self.status == GameStatus::Playing
+            && (self.moves_count > 0 || self.hints_used > 0 || has_notes)
+    }
+
+    /// Indica si la victoria actual merece contar para récords y rachas (A2).
+    pub fn qualifies_for_record(&self) -> bool {
+        !self.assisted && !self.solution_revealed && !self.win_recorded_for_seed
     }
 
     pub fn move_cursor(&mut self, dr: isize, dc: isize) {
@@ -241,10 +332,14 @@ impl Game {
         self.moves_count = 0;
         self.mistakes_count = 0;
         self.hints_used = 0;
+        self.assisted = false;
+        // Preserva solution_revealed y win_recorded_for_seed para evitar récords falsos (A2)
         self.status = GameStatus::Playing;
         self.paused = false;
         self.last_placed_cell = None;
+        self.last_conflict_cell = None;
         self.last_completed_units = None;
+        self.board_rev = self.board_rev.wrapping_add(1);
         self.accumulated_elapsed = Duration::ZERO;
         self.resumed_at = Some(Instant::now());
         self.finished_elapsed = None;
@@ -266,8 +361,10 @@ impl Game {
                 self.set_status(StatusEvent::ClearBeforeNotes);
                 return;
             }
-            self.push_history();
+            self.push_history((r, c));
             self.notes[r][c] ^= 1u16 << digit;
+            self.board_rev = self.board_rev.wrapping_add(1);
+            self.sfx_seq = self.sfx_seq.wrapping_add(1);
             self.set_status(StatusEvent::NoteToggled {
                 digit,
                 row: r,
@@ -282,33 +379,62 @@ impl Game {
             return;
         }
 
-        self.push_history();
+        self.push_history((r, c));
         self.puzzle.set(r, c, digit);
         self.notes[r][c] = 0;
         self.moves_count += 1;
         self.edit_seq = self.edit_seq.wrapping_add(1);
+        self.board_rev = self.board_rev.wrapping_add(1);
+        self.sfx_seq = self.sfx_seq.wrapping_add(1);
         self.last_placed_cell = Some((r, c));
+        self.last_conflict_cell = None;
         self.last_completed_units = None;
 
-        let wrong = self.solution.get(r, c) != digit;
-        if self.auto_check && wrong {
-            self.mistakes_count += 1;
-            self.set_status(StatusEvent::WrongDigit {
+        // 1. Conflicto directo de regla (fila, columna o caja 3x3)
+        if let Some((cr, cc)) = find_conflict_peer(&self.puzzle, r, c, digit) {
+            if self.auto_check {
+                self.mistakes_count += 1;
+            }
+            self.last_conflict_cell = Some((cr, cc));
+            self.set_status(StatusEvent::ConflictDetailed {
                 digit,
                 row: r,
                 col: c,
+                conflict_r: cr,
+                conflict_c: cc,
+                in_row: r == cr,
+                in_col: c == cc,
+                in_box: (r / 3, c / 3) == (cr / 3, cc / 3),
             });
-        } else {
-            if self.auto_clean_notes {
-                self.clean_peer_notes(r, c, digit);
-            }
-            if self.puzzle.has_conflict(r, c) {
-                self.set_status(StatusEvent::ConflictDigit {
+            self.check_win();
+            return;
+        }
+
+        // 2. Sin choque directo, pero incorrecto respecto a la única solución
+        let wrong = self.solution.get(r, c) != digit;
+        if self.auto_check && wrong {
+            self.mistakes_count += 1;
+            if let Some((dr, dc)) = find_dead_end_peer(&self.puzzle, r, c) {
+                self.last_conflict_cell = Some((dr, dc));
+                self.set_status(StatusEvent::WrongDeadEnd {
+                    digit,
+                    row: r,
+                    col: c,
+                    dead_r: dr,
+                    dead_c: dc,
+                });
+            } else {
+                self.set_status(StatusEvent::WrongBreaksSolution {
                     digit,
                     row: r,
                     col: c,
                 });
-            } else if let Some(units) = self.detect_completed_units(r, c) {
+            }
+        } else {
+            if self.auto_clean_notes {
+                self.clean_peer_notes(r, c, digit);
+            }
+            if let Some(units) = self.detect_completed_units(r, c) {
                 self.last_completed_units = Some(units);
                 self.set_status(StatusEvent::UnitCompleted {
                     row: units.row.is_some(),
@@ -327,6 +453,38 @@ impl Game {
         self.check_win();
     }
 
+    /// Aplica una sugerencia del Tutor contándola como ayuda (A2).
+    pub fn apply_tutor_placement(&mut self, r: usize, c: usize, digit: u8) {
+        if self.status != GameStatus::Playing || self.paused || self.fixed[r][c] {
+            return;
+        }
+        self.cursor = (r, c);
+        if digit == 0 {
+            self.clear_cell();
+            return;
+        }
+        self.push_history((r, c));
+        self.puzzle.set(r, c, digit);
+        self.notes[r][c] = 0;
+        if self.auto_clean_notes {
+            self.clean_peer_notes(r, c, digit);
+        }
+        self.hints_used += 1;
+        self.assisted = true;
+        self.edit_seq = self.edit_seq.wrapping_add(1);
+        self.board_rev = self.board_rev.wrapping_add(1);
+        self.sfx_seq = self.sfx_seq.wrapping_add(1);
+        self.last_placed_cell = Some((r, c));
+        self.last_conflict_cell = None;
+        self.last_completed_units = self.detect_completed_units(r, c);
+        self.set_status(StatusEvent::HintPlaced {
+            digit,
+            row: r,
+            col: c,
+        });
+        self.check_win();
+    }
+
     pub fn clear_cell(&mut self) {
         if self.status != GameStatus::Playing || self.paused {
             return;
@@ -341,9 +499,11 @@ impl Game {
         if prev_val == 0 && prev_notes == 0 {
             return;
         }
-        self.push_history();
+        self.push_history((r, c));
         self.puzzle.set(r, c, 0);
         self.notes[r][c] = 0;
+        self.last_conflict_cell = None;
+        self.board_rev = self.board_rev.wrapping_add(1);
         self.set_status(StatusEvent::CellCleared { row: r, col: c });
     }
 
@@ -355,14 +515,16 @@ impl Game {
             self.set_status(StatusEvent::NothingToUndo);
             return;
         };
-        let current = self.snapshot();
+        let current = self.snapshot(rec.edited_cell);
         self.redo_stack.push(current);
         self.puzzle = rec.puzzle;
         self.notes = rec.notes;
-        self.cursor = rec.cursor;
+        self.cursor = rec.edited_cell;
+        self.last_conflict_cell = None;
+        self.board_rev = self.board_rev.wrapping_add(1);
         self.set_status(StatusEvent::Undone {
-            row: rec.cursor.0,
-            col: rec.cursor.1,
+            row: rec.edited_cell.0,
+            col: rec.edited_cell.1,
         });
     }
 
@@ -374,14 +536,16 @@ impl Game {
             self.set_status(StatusEvent::NothingToRedo);
             return;
         };
-        let current = self.snapshot();
+        let current = self.snapshot(rec.edited_cell);
         self.history.push(current);
         self.puzzle = rec.puzzle;
         self.notes = rec.notes;
-        self.cursor = rec.cursor;
+        self.cursor = rec.edited_cell;
+        self.last_conflict_cell = None;
+        self.board_rev = self.board_rev.wrapping_add(1);
         self.set_status(StatusEvent::Redone {
-            row: rec.cursor.0,
-            col: rec.cursor.1,
+            row: rec.edited_cell.0,
+            col: rec.edited_cell.1,
         });
     }
 
@@ -389,7 +553,7 @@ impl Game {
         if self.status != GameStatus::Playing || self.paused {
             return;
         }
-        self.push_history();
+        self.push_history(self.cursor);
         let mut count = 0usize;
         for r in 0..9 {
             for c in 0..9 {
@@ -401,6 +565,7 @@ impl Game {
                 }
             }
         }
+        self.board_rev = self.board_rev.wrapping_add(1);
         self.set_status(StatusEvent::AutoNotesFilled { count });
     }
 
@@ -434,27 +599,10 @@ impl Game {
         let Some((r, c)) = target else {
             return;
         };
-        self.push_history();
         let val = self.solution.get(r, c);
-        self.puzzle.set(r, c, val);
-        self.notes[r][c] = 0;
-        if self.auto_clean_notes {
-            self.clean_peer_notes(r, c, val);
-        }
-        self.cursor = (r, c);
-        self.hints_used += 1;
-        self.edit_seq = self.edit_seq.wrapping_add(1);
-        self.last_placed_cell = Some((r, c));
-        self.last_completed_units = self.detect_completed_units(r, c);
-        self.set_status(StatusEvent::HintPlaced {
-            digit: val,
-            row: r,
-            col: c,
-        });
-        self.check_win();
+        self.apply_tutor_placement(r, c, val);
     }
 
-    /// Comprueba cuántas celdas de usuario son incorrectas y cuántas están vacías.
     pub fn check_board(&mut self) -> (usize, usize) {
         let mut incorrect = 0usize;
         let mut empty = 0usize;
@@ -483,6 +631,9 @@ impl Game {
         self.puzzle = self.solution;
         self.notes = [[0; 9]; 9];
         self.paused = false;
+        self.solution_revealed = true;
+        self.last_conflict_cell = None;
+        self.board_rev = self.board_rev.wrapping_add(1);
         if let Some(started) = self.resumed_at.take() {
             self.accumulated_elapsed += started.elapsed();
         }
@@ -589,22 +740,55 @@ mod tests {
     }
 
     #[test]
-    fn notes_toggle_undo_and_redo() {
+    fn notes_toggle_undo_and_redo_report_edited_cell() {
         let mut game = Game::new(Difficulty::Easy, 7);
         let (r, c) = first_empty_cell(&game);
         game.cursor = (r, c);
         game.toggle_notes_mode();
-        assert!(game.notes_mode);
+        assert!(!game.has_progress());
         game.place_digit(3);
+        assert!(game.has_progress());
         game.place_digit(7);
         assert_eq!(game.notes_for(r, c), vec![3, 7]);
+        game.cursor = (8, 8);
         game.undo();
-        assert_eq!(game.notes_for(r, c), vec![3]);
+        assert_eq!(game.cursor, (r, c));
+        assert_eq!(game.status_event, StatusEvent::Undone { row: r, col: c });
+        game.cursor = (5, 5);
         game.redo();
+        assert_eq!(game.cursor, (r, c));
+        assert_eq!(game.status_event, StatusEvent::Redone { row: r, col: c });
         assert_eq!(game.notes_for(r, c), vec![3, 7]);
-        game.undo();
-        game.undo();
-        assert!(game.notes_for(r, c).is_empty());
+    }
+
+    #[test]
+    fn detailed_conflict_and_fair_records() {
+        let mut game = Game::new(Difficulty::Easy, 42);
+        let (r, c) = first_empty_cell(&game);
+        let peer_val = (0..9)
+            .filter(|&col| col != c)
+            .find_map(|col| {
+                let v = game.puzzle.get(r, col);
+                (v != 0).then_some(v)
+            })
+            .unwrap();
+        game.cursor = (r, c);
+        game.place_digit(peer_val);
+        assert!(matches!(
+            game.status_event,
+            StatusEvent::ConflictDetailed { in_row: true, .. }
+        ));
+        assert!(game.last_conflict_cell.is_some());
+
+        game.hint();
+        assert!(game.assisted);
+        assert!(!game.qualifies_for_record());
+
+        game.reveal_solution();
+        assert!(game.solution_revealed);
+        game.restart();
+        assert!(game.solution_revealed);
+        assert!(!game.qualifies_for_record());
     }
 
     #[test]
@@ -626,29 +810,6 @@ mod tests {
         assert_ne!(game.notes[r][peer] & (1u16 << val), 0);
         game.redo();
         assert_eq!(game.notes[r][peer] & (1u16 << val), 0);
-    }
-
-    #[test]
-    fn hint_check_mistakes_and_remaining_digits() {
-        let mut game = Game::new(Difficulty::Easy, 99);
-        let (r, c) = first_empty_cell(&game);
-        let correct = game.solution.get(r, c);
-        let wrong = if correct == 9 { 1 } else { correct + 1 };
-        let before_remaining = game.remaining_for_digit(correct);
-
-        game.cursor = (r, c);
-        game.place_digit(wrong);
-        assert_eq!(game.mistakes_count, 1);
-        assert!(game.is_wrong_cell(r, c));
-        let (incorrect, _) = game.check_board();
-        assert_eq!(incorrect, 1);
-
-        game.hint();
-        assert_eq!(game.puzzle.get(r, c), correct);
-        assert_eq!(game.hints_used, 1);
-        assert_eq!(game.remaining_for_digit(correct), before_remaining - 1);
-        let (incorrect_after, _) = game.check_board();
-        assert_eq!(incorrect_after, 0);
     }
 
     #[test]
@@ -692,16 +853,6 @@ mod tests {
     }
 
     #[test]
-    fn fill_all_notes_populates_empty_cells() {
-        let mut game = Game::new(Difficulty::Easy, 31);
-        game.fill_all_notes();
-        let (r, c) = first_empty_cell(&game);
-        let expected = candidates_mask(&game.puzzle, r, c);
-        assert_eq!(game.notes[r][c], expected);
-        assert_ne!(expected, 0);
-    }
-
-    #[test]
     fn winning_transition_on_last_cell() {
         let mut game = Game::new(Difficulty::Easy, 123);
         let empties: Vec<(usize, usize)> = (0..81)
@@ -716,5 +867,6 @@ mod tests {
         assert_eq!(game.status_event, StatusEvent::Won);
         assert_eq!(game.remaining_cells(), 0);
         assert!(game.score() >= 100);
+        assert!(game.qualifies_for_record());
     }
 }

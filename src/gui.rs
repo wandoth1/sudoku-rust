@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Align2, Color32, FontId, Frame, IconData, Key, LayerId, Margin, Order, Pos2, Rect,
-    RichText, Rounding, Sense, Shape, Stroke, Vec2,
+    self, Align2, Color32, Event, FontId, Frame, IconData, Id, Key, LayerId, Margin, Modal, Order,
+    Pos2, Rect, RichText, Rounding, Sense, Shape, Stroke, Vec2,
 };
 
 use sudoku_rust::audio::{AudioEngine, MusicTrack, SfxKind};
@@ -90,8 +90,8 @@ impl Theme {
                 thin_line: Color32::from_rgb(226, 186, 196),
                 thick_line: Color32::from_rgb(122, 42, 54),
                 fixed_text: Color32::from_rgb(43, 27, 36),
-                user_text: Color32::from_rgb(181, 35, 62),
-                note_text: Color32::from_rgb(142, 92, 106),
+                user_text: Color32::from_rgb(30, 58, 138),
+                note_text: Color32::from_rgb(122, 76, 92),
                 accent: Color32::from_rgb(200, 40, 56),
                 accent_text: Color32::WHITE,
                 gold_accent: Color32::from_rgb(212, 155, 53),
@@ -255,8 +255,8 @@ impl Theme {
                 thin_line: Color32::from_rgb(208, 188, 158),
                 thick_line: Color32::from_rgb(92, 66, 44),
                 fixed_text: Color32::from_rgb(56, 39, 24),
-                user_text: Color32::from_rgb(154, 66, 16),
-                note_text: Color32::from_rgb(138, 113, 86),
+                user_text: Color32::from_rgb(31, 78, 121),
+                note_text: Color32::from_rgb(122, 98, 72),
                 accent: Color32::from_rgb(161, 82, 28),
                 accent_text: Color32::WHITE,
                 gold_accent: Color32::from_rgb(180, 128, 42),
@@ -464,10 +464,13 @@ pub struct SudokuApp {
     theme: Theme,
     lang: Language,
     stats: StatsStore,
+    stats_save_blocked: bool,
+    show_stats_warning: bool,
     confirm_action: Option<ConfirmAction>,
     show_help_modal: bool,
     help_tab: HelpTab,
     show_academy_modal: bool,
+    modal_auto_paused: bool,
     tutorial: TutorialSession,
     active_tutor: Option<TutorSuggestion>,
     audio: AudioEngine,
@@ -478,7 +481,10 @@ pub struct SudokuApp {
     show_victory_modal: bool,
     victory_recorded: bool,
     new_best_record: bool,
+    victory_unranked_reason: Option<u8>, // 1 = assisted, 2 = already counted/revealed
     last_seen_edit_seq: u64,
+    last_seen_board_rev: u64,
+    last_seen_sfx_seq: u64,
     pulse_anim: Option<((usize, usize), Instant)>,
     unit_anim: Option<(CompletedUnits, Instant)>,
     confetti: Option<(Vec<ConfettiPiece>, Instant)>,
@@ -494,9 +500,13 @@ impl Default for SudokuApp {
 
 impl SudokuApp {
     pub fn new() -> Self {
-        let stats = StatsStore::load_from_path(&StatsStore::default_path());
+        let (stats, stats_save_blocked) = match StatsStore::load_checked(&StatsStore::default_path()) {
+            Ok(s) => (s, false),
+            Err(_) => (StatsStore::default(), true),
+        };
         let lang = Language::from_code(&stats.pref_language).unwrap_or(Language::Es);
         let theme = Theme::from_code(&stats.pref_theme);
+        let difficulty = Difficulty::parse(&stats.pref_difficulty).unwrap_or(Difficulty::Medium);
         let music_track = MusicTrack::from_code(&stats.pref_music_track);
         let music_enabled = stats.pref_music_enabled;
         let music_volume = stats.pref_music_volume.min(100);
@@ -508,15 +518,21 @@ impl SudokuApp {
             sfx_enabled,
         );
         let seed = Rng::from_time().next_u64();
+        let mut game = Game::new(difficulty, seed);
+        game.auto_check = stats.pref_auto_check;
+        game.auto_clean_notes = stats.pref_auto_clean_notes;
         Self {
-            game: Game::new(Difficulty::Medium, seed),
+            game,
             theme,
             lang,
             stats,
+            stats_save_blocked,
+            show_stats_warning: stats_save_blocked,
             confirm_action: None,
             show_help_modal: false,
             help_tab: HelpTab::Rules,
             show_academy_modal: false,
+            modal_auto_paused: false,
             tutorial: TutorialSession::new(),
             active_tutor: None,
             audio,
@@ -527,7 +543,10 @@ impl SudokuApp {
             show_victory_modal: false,
             victory_recorded: false,
             new_best_record: false,
+            victory_unranked_reason: None,
             last_seen_edit_seq: 0,
+            last_seen_board_rev: 0,
+            last_seen_sfx_seq: 0,
             pulse_anim: None,
             unit_anim: None,
             confetti: None,
@@ -537,12 +556,24 @@ impl SudokuApp {
     }
 
     fn save_preferences(&mut self) {
+        if self.stats_save_blocked {
+            return;
+        }
         self.stats.pref_language = self.lang.code().to_string();
         self.stats.pref_theme = self.theme.code().to_string();
         self.stats.pref_music_track = self.music_track.code().to_string();
         self.stats.pref_music_enabled = self.music_enabled;
         self.stats.pref_music_volume = self.music_volume;
         self.stats.pref_sfx_enabled = self.sfx_enabled;
+        self.stats.pref_auto_check = self.game.auto_check;
+        self.stats.pref_auto_clean_notes = self.game.auto_clean_notes;
+        self.stats.pref_difficulty = match self.game.difficulty {
+            Difficulty::Easy => "easy",
+            Difficulty::Medium => "medium",
+            Difficulty::Hard => "hard",
+            Difficulty::Expert => "expert",
+        }
+        .to_string();
         let _ = self.stats.save_to_path(&StatsStore::default_path());
     }
 
@@ -564,7 +595,9 @@ impl SudokuApp {
                 self.audio.play_sfx(SfxKind::PlaceDigit);
             }
             StatusEvent::NoteToggled { .. } => self.audio.play_sfx(SfxKind::NoteToggle),
-            StatusEvent::WrongDigit { .. } | StatusEvent::ConflictDigit { .. } => {
+            StatusEvent::ConflictDetailed { .. }
+            | StatusEvent::WrongDeadEnd { .. }
+            | StatusEvent::WrongBreaksSolution { .. } => {
                 self.audio.play_sfx(SfxKind::Error);
             }
             StatusEvent::UnitCompleted { .. } => self.audio.play_sfx(SfxKind::UnitComplete),
@@ -574,10 +607,16 @@ impl SudokuApp {
     }
 
     fn sync_edit_animations(&mut self) {
+        if self.game.board_rev != self.last_seen_board_rev {
+            self.last_seen_board_rev = self.game.board_rev;
+            self.active_tutor = None;
+        }
+        if self.game.sfx_seq != self.last_seen_sfx_seq {
+            self.last_seen_sfx_seq = self.game.sfx_seq;
+            self.play_event_sfx();
+        }
         if self.game.edit_seq != self.last_seen_edit_seq {
             self.last_seen_edit_seq = self.game.edit_seq;
-            self.active_tutor = None;
-            self.play_event_sfx();
             if let Some(cell) = self.game.last_placed_cell {
                 self.pulse_anim = Some((cell, Instant::now()));
             }
@@ -609,17 +648,9 @@ impl SudokuApp {
         if self.game.status != GameStatus::Playing || self.game.paused {
             return;
         }
-        self.game.cursor = (sug.row, sug.col);
-        if sug.reason == HintReason::FixMistake {
-            self.game.clear_cell();
-        } else {
-            let prev_notes_mode = self.game.notes_mode;
-            self.game.notes_mode = false;
-            self.game.place_digit(sug.digit);
-            self.game.notes_mode = prev_notes_mode;
-            self.sync_edit_animations();
-            self.check_victory_recording();
-        }
+        self.game.apply_tutor_placement(sug.row, sug.col, sug.digit);
+        self.sync_edit_animations();
+        self.check_victory_recording();
     }
 
     fn start_new_game(&mut self, difficulty: Difficulty, count_as_abandon: bool) {
@@ -638,11 +669,16 @@ impl SudokuApp {
         self.show_victory_modal = false;
         self.victory_recorded = false;
         self.new_best_record = false;
+        self.victory_unranked_reason = None;
         self.last_seen_edit_seq = 0;
+        self.last_seen_board_rev = 0;
+        self.last_seen_sfx_seq = 0;
         self.pulse_anim = None;
         self.unit_anim = None;
         self.confetti = None;
         self.active_tutor = None;
+        self.modal_auto_paused = false;
+        self.save_preferences();
     }
 
     fn request_action(&mut self, action: ConfirmAction) {
@@ -688,9 +724,21 @@ impl SudokuApp {
     fn check_victory_recording(&mut self) {
         if self.game.status == GameStatus::Won && !self.victory_recorded {
             self.victory_recorded = true;
-            let secs = self.game.elapsed().as_secs();
-            self.new_best_record = self.stats.record_win(self.game.difficulty, secs);
-            let _ = self.stats.save_to_path(&StatsStore::default_path());
+            if self.game.qualifies_for_record() {
+                self.game.win_recorded_for_seed = true;
+                self.victory_unranked_reason = None;
+                let secs = self.game.elapsed().as_secs();
+                self.new_best_record = self.stats.record_win(self.game.difficulty, secs);
+                if !self.stats_save_blocked {
+                    let _ = self.stats.save_to_path(&StatsStore::default_path());
+                }
+            } else if self.game.assisted {
+                self.new_best_record = false;
+                self.victory_unranked_reason = Some(1);
+            } else {
+                self.new_best_record = false;
+                self.victory_unranked_reason = Some(2);
+            }
             self.show_victory_modal = true;
             self.confetti = Some((build_confetti(self.game.seed), Instant::now()));
         }
@@ -704,167 +752,219 @@ impl SudokuApp {
         };
         visuals.panel_fill = p.window_bg;
         visuals.window_fill = p.card_bg;
-        visuals.window_stroke = Stroke::new(1.0_f32, p.card_border);
+        visuals.extreme_bg_color = p.board_bg;
+        visuals.faint_bg_color = p.board_alt_bg;
+        visuals.window_stroke = Stroke::new(1.2_f32, p.card_border);
+        visuals.widgets.noninteractive.bg_fill = p.card_bg;
+        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.text);
         visuals.widgets.inactive.bg_fill = p.button_bg;
+        visuals.widgets.inactive.weak_bg_fill = p.button_bg;
         visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.text);
         visuals.widgets.inactive.rounding = Rounding::same(6.0);
         visuals.widgets.hovered.bg_fill = p.same_digit_bg;
+        visuals.widgets.hovered.weak_bg_fill = p.same_digit_bg;
         visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, p.text);
         visuals.widgets.hovered.rounding = Rounding::same(6.0);
         visuals.widgets.active.bg_fill = p.accent;
+        visuals.widgets.active.weak_bg_fill = p.accent;
         visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, p.accent_text);
         visuals.widgets.active.rounding = Rounding::same(6.0);
+        visuals.selection.bg_fill = p.accent;
+        visuals.selection.stroke = Stroke::new(1.0_f32, p.accent_text);
         visuals.override_text_color = Some(p.text);
         ctx.set_visuals(visuals);
     }
 
+    fn sync_modal_pause(&mut self) {
+        let modal_open =
+            self.show_academy_modal || self.show_help_modal || self.confirm_action.is_some();
+        if modal_open && self.game.status == GameStatus::Playing && !self.game.paused {
+            self.game.set_paused(true);
+            self.modal_auto_paused = true;
+        } else if !modal_open && self.modal_auto_paused {
+            self.modal_auto_paused = false;
+            self.game.set_paused(false);
+        }
+    }
+
+    fn opaque_modal_frame(&self, p: &Palette) -> Frame {
+        let solid_bg = Color32::from_rgb(p.card_bg.r(), p.card_bg.g(), p.card_bg.b());
+        Frame::none()
+            .fill(solid_bg)
+            .stroke(Stroke::new(1.6_f32, p.card_border))
+            .rounding(Rounding::same(12.0))
+            .inner_margin(Margin::same(18.0))
+    }
+
     fn handle_keyboard(&mut self, ctx: &egui::Context) {
-        if ctx.input(|i| i.key_pressed(Key::F3)) {
-            self.toggle_music();
+        // Evita que escribir en campos de texto (p.ej. volumen) dispare jugadas (A3)
+        if ctx.wants_keyboard_input() {
             return;
         }
-        let f1_pressed = ctx.input(|i| i.key_pressed(Key::F1));
-        if f1_pressed {
-            self.show_academy_modal = false;
-            self.show_help_modal = !self.show_help_modal;
-            return;
-        }
-        let f2_pressed = ctx.input(|i| i.key_pressed(Key::F2));
-        if f2_pressed {
-            self.show_help_modal = false;
-            self.show_academy_modal = !self.show_academy_modal;
-            return;
-        }
-        if self.show_academy_modal {
-            if ctx.input(|i| i.key_pressed(Key::Escape)) {
-                self.show_academy_modal = false;
-                return;
+
+        let events: Vec<(Key, Option<Key>, bool, egui::Modifiers)> = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::Key {
+                        key,
+                        physical_key,
+                        pressed: true,
+                        repeat,
+                        modifiers,
+                    } => Some((*key, *physical_key, *repeat, *modifiers)),
+                    _ => None,
+                })
+                .collect()
+        });
+
+        for (key, physical_key, repeat, modifiers) in events {
+            if key == Key::F3 && !repeat {
+                self.toggle_music();
+                continue;
             }
-            let digits = [
-                (Key::Num1, 1),
-                (Key::Num2, 2),
-                (Key::Num3, 3),
-                (Key::Num4, 4),
-                (Key::Num5, 5),
-                (Key::Num6, 6),
-                (Key::Num7, 7),
-                (Key::Num8, 8),
-                (Key::Num9, 9),
-            ];
-            let mut chosen = None;
-            ctx.input(|i| {
-                for (key, val) in digits {
-                    if i.key_pressed(key) {
-                        chosen = Some(val);
+            if key == Key::F1 && !repeat {
+                self.show_academy_modal = false;
+                self.show_help_modal = !self.show_help_modal;
+                continue;
+            }
+            if key == Key::F2 && !repeat {
+                self.show_help_modal = false;
+                self.show_academy_modal = !self.show_academy_modal;
+                continue;
+            }
+
+            if self.show_academy_modal {
+                if key == Key::Escape && !repeat {
+                    self.show_academy_modal = false;
+                } else if !repeat {
+                    let phys = physical_key.unwrap_or(key);
+                    let digit = match phys {
+                        Key::Num1 => Some(1),
+                        Key::Num2 => Some(2),
+                        Key::Num3 => Some(3),
+                        Key::Num4 => Some(4),
+                        Key::Num5 => Some(5),
+                        Key::Num6 => Some(6),
+                        Key::Num7 => Some(7),
+                        Key::Num8 => Some(8),
+                        Key::Num9 => Some(9),
+                        _ => None,
+                    };
+                    if let Some(d) = digit {
+                        self.handle_academy_digit(d);
                     }
                 }
-            });
-            if let Some(d) = chosen {
-                if self.tutorial.try_place(d) {
-                    self.audio.play_sfx(SfxKind::UnitComplete);
-                    self.stats.mark_lesson_done(self.tutorial.lesson_index());
-                    let _ = self.stats.save_to_path(&StatsStore::default_path());
-                } else if matches!(
-                    self.tutorial.feedback,
-                    TutorialFeedback::WrongConflict { .. }
-                        | TutorialFeedback::WrongNotSolution { .. }
-                ) {
-                    self.audio.play_sfx(SfxKind::Error);
-                } else if matches!(self.tutorial.feedback, TutorialFeedback::GoodStep { .. }) {
-                    self.audio.play_sfx(SfxKind::PlaceDigit);
+                continue;
+            }
+
+            if self.show_help_modal {
+                if key == Key::Escape && !repeat {
+                    self.show_help_modal = false;
                 }
+                continue;
             }
-            return;
-        }
-        if self.show_help_modal {
-            if ctx.input(|i| i.key_pressed(Key::Escape)) {
-                self.show_help_modal = false;
-            }
-            return;
-        }
-        if self.confirm_action.is_some() || self.show_victory_modal {
-            if ctx.input(|i| i.key_pressed(Key::Escape)) {
-                self.confirm_action = None;
-                self.show_victory_modal = false;
-            }
-            return;
-        }
 
-        ctx.input(|i| {
-            let ctrl = i.modifiers.ctrl || i.modifiers.command;
+            if self.confirm_action.is_some() || self.show_victory_modal {
+                if key == Key::Escape && !repeat {
+                    self.confirm_action = None;
+                    self.show_victory_modal = false;
+                }
+                continue;
+            }
 
-            if i.key_pressed(Key::P) {
+            if key == Key::P && !repeat {
                 self.game.toggle_pause();
-                return;
+                continue;
             }
             if self.game.paused || self.game.status != GameStatus::Playing {
-                return;
+                continue;
             }
 
-            if ctrl && i.key_pressed(Key::Z) {
+            let ctrl = modifiers.ctrl || modifiers.command;
+            if ctrl && key == Key::Z && !repeat {
                 self.game.undo();
-                return;
+                continue;
             }
-            if ctrl && i.key_pressed(Key::Y) {
+            if ctrl && key == Key::Y && !repeat {
                 self.game.redo();
-                return;
+                continue;
             }
 
-            if i.key_pressed(Key::ArrowUp) || i.key_pressed(Key::W) {
-                self.game.move_cursor(-1, 0);
-            }
-            if i.key_pressed(Key::ArrowDown) || i.key_pressed(Key::S) {
-                self.game.move_cursor(1, 0);
-            }
-            if i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::A) {
-                self.game.move_cursor(0, -1);
-            }
-            if i.key_pressed(Key::ArrowRight) || i.key_pressed(Key::D) {
-                self.game.move_cursor(0, 1);
-            }
-
-            let digits = [
-                (Key::Num1, 1),
-                (Key::Num2, 2),
-                (Key::Num3, 3),
-                (Key::Num4, 4),
-                (Key::Num5, 5),
-                (Key::Num6, 6),
-                (Key::Num7, 7),
-                (Key::Num8, 8),
-                (Key::Num9, 9),
-            ];
-            for (key, val) in digits {
-                if i.key_pressed(key) {
-                    self.game.place_digit(val);
+            // Movimiento permite repetición mantenida
+            match key {
+                Key::ArrowUp | Key::W => {
+                    self.game.move_cursor(-1, 0);
+                    continue;
                 }
+                Key::ArrowDown | Key::S => {
+                    self.game.move_cursor(1, 0);
+                    continue;
+                }
+                Key::ArrowLeft | Key::A => {
+                    self.game.move_cursor(0, -1);
+                    continue;
+                }
+                Key::ArrowRight | Key::D => {
+                    self.game.move_cursor(0, 1);
+                    continue;
+                }
+                _ => {}
             }
 
-            if i.key_pressed(Key::Num0)
-                || i.key_pressed(Key::Backspace)
-                || i.key_pressed(Key::Delete)
-            {
-                self.game.clear_cell();
+            // Acciones de partida ignoran repetición mantenida (M2)
+            if repeat {
+                continue;
             }
-            if i.key_pressed(Key::M) {
-                self.game.toggle_notes_mode();
+
+            // Dígitos usando physical_key para compatibilidad con AZERTY (M18)
+            let phys = physical_key.unwrap_or(key);
+            match phys {
+                Key::Num1 => self.game.place_digit(1),
+                Key::Num2 => self.game.place_digit(2),
+                Key::Num3 => self.game.place_digit(3),
+                Key::Num4 => self.game.place_digit(4),
+                Key::Num5 => self.game.place_digit(5),
+                Key::Num6 => self.game.place_digit(6),
+                Key::Num7 => self.game.place_digit(7),
+                Key::Num8 => self.game.place_digit(8),
+                Key::Num9 => self.game.place_digit(9),
+                Key::Num0 | Key::Backspace | Key::Delete => self.game.clear_cell(),
+                _ => match key {
+                    Key::M => self.game.toggle_notes_mode(),
+                    Key::H => self.game.hint(),
+                    Key::U => self.game.undo(),
+                    Key::C => {
+                        self.game.check_board();
+                    }
+                    Key::T => self.trigger_tutor(),
+                    _ => {}
+                },
             }
-            if i.key_pressed(Key::H) {
-                self.game.hint();
-            }
-            if i.key_pressed(Key::U) {
-                self.game.undo();
-            }
-            if i.key_pressed(Key::C) {
-                self.game.check_board();
-            }
-            if i.key_pressed(Key::T) {
-                self.trigger_tutor();
-            }
-        });
+        }
 
         self.sync_edit_animations();
         self.check_victory_recording();
+    }
+
+    fn handle_academy_digit(&mut self, d: u8) {
+        if self.tutorial.try_place(d) {
+            self.audio.play_sfx(SfxKind::UnitComplete);
+            self.stats.mark_lesson_done(self.tutorial.lesson_index());
+            if !self.stats_save_blocked {
+                let _ = self.stats.save_to_path(&StatsStore::default_path());
+            }
+        } else if matches!(
+            self.tutorial.feedback,
+            TutorialFeedback::WrongConflict { .. }
+                | TutorialFeedback::WrongNotSolution { .. }
+                | TutorialFeedback::WrongCellFixed
+                | TutorialFeedback::WrongCellEmpty
+        ) {
+            self.audio.play_sfx(SfxKind::Error);
+        } else if matches!(self.tutorial.feedback, TutorialFeedback::GoodStep { .. }) {
+            self.audio.play_sfx(SfxKind::PlaceDigit);
+        }
     }
 
     fn draw_blossom(&self, painter: &egui::Painter, center: Pos2, radius: f32, dark: bool) {
@@ -980,17 +1080,32 @@ impl SudokuApp {
         } else {
             Color32::from_rgba_unmultiplied(255, 250, 252, 175)
         };
-        let snow_points = vec![
-            Pos2::new(fuji_cx - fuji_half_top, peak_y),
-            Pos2::new(fuji_cx + fuji_half_top, peak_y),
-            Pos2::new(fuji_cx + snow_w, snow_y),
-            Pos2::new(fuji_cx + snow_w * 0.35, snow_y - 12.0),
-            Pos2::new(fuji_cx - snow_w * 0.05, snow_y + 10.0),
-            Pos2::new(fuji_cx - snow_w * 0.5, snow_y - 10.0),
-            Pos2::new(fuji_cx - snow_w, snow_y),
-        ];
+        // Cima nevada dividida en formas convexas limpias
         painter.add(Shape::convex_polygon(
-            snow_points,
+            vec![
+                Pos2::new(fuji_cx - fuji_half_top, peak_y),
+                Pos2::new(fuji_cx + fuji_half_top, peak_y),
+                Pos2::new(fuji_cx + snow_w * 0.65, snow_y - 4.0),
+                Pos2::new(fuji_cx - snow_w * 0.65, snow_y - 4.0),
+            ],
+            snow_color,
+            Stroke::NONE,
+        ));
+        painter.add(Shape::convex_polygon(
+            vec![
+                Pos2::new(fuji_cx - snow_w * 0.65, snow_y - 4.0),
+                Pos2::new(fuji_cx - snow_w * 0.25, snow_y - 4.0),
+                Pos2::new(fuji_cx - snow_w * 0.95, snow_y + 2.0),
+            ],
+            snow_color,
+            Stroke::NONE,
+        ));
+        painter.add(Shape::convex_polygon(
+            vec![
+                Pos2::new(fuji_cx + snow_w * 0.25, snow_y - 4.0),
+                Pos2::new(fuji_cx + snow_w * 0.65, snow_y - 4.0),
+                Pos2::new(fuji_cx + snow_w * 0.95, snow_y + 2.0),
+            ],
             snow_color,
             Stroke::NONE,
         ));
@@ -1050,17 +1165,36 @@ impl SudokuApp {
             2.0_f32,
             torii_color,
         );
-        // Viga superior curvada (kasagi)
+        // Viga superior curvada (kasagi) dividida en 3 quads convexos
         let kasagi_y = torii_base - torii_h * 0.88;
-        let kasagi_pts = vec![
-            Pos2::new(torii_x - torii_w * 0.56, kasagi_y - 10.0),
-            Pos2::new(torii_x - torii_w * 0.25, kasagi_y - 2.0),
-            Pos2::new(torii_x + torii_w * 0.25, kasagi_y - 2.0),
-            Pos2::new(torii_x + torii_w * 0.56, kasagi_y - 10.0),
-            Pos2::new(torii_x + torii_w * 0.50, kasagi_y + 7.0),
-            Pos2::new(torii_x - torii_w * 0.50, kasagi_y + 7.0),
-        ];
-        painter.add(Shape::convex_polygon(kasagi_pts, torii_color, Stroke::NONE));
+        painter.rect_filled(
+            Rect::from_center_size(
+                Pos2::new(torii_x, kasagi_y + 2.5),
+                Vec2::new(torii_w * 0.54, 9.0),
+            ),
+            1.5_f32,
+            torii_color,
+        );
+        painter.add(Shape::convex_polygon(
+            vec![
+                Pos2::new(torii_x - torii_w * 0.58, kasagi_y - 10.0),
+                Pos2::new(torii_x - torii_w * 0.25, kasagi_y - 2.0),
+                Pos2::new(torii_x - torii_w * 0.25, kasagi_y + 7.0),
+                Pos2::new(torii_x - torii_w * 0.52, kasagi_y - 1.0),
+            ],
+            torii_color,
+            Stroke::NONE,
+        ));
+        painter.add(Shape::convex_polygon(
+            vec![
+                Pos2::new(torii_x + torii_w * 0.25, kasagi_y - 2.0),
+                Pos2::new(torii_x + torii_w * 0.58, kasagi_y - 10.0),
+                Pos2::new(torii_x + torii_w * 0.52, kasagi_y - 1.0),
+                Pos2::new(torii_x + torii_w * 0.25, kasagi_y + 7.0),
+            ],
+            torii_color,
+            Stroke::NONE,
+        ));
         // Placa central (gakuzuka)
         painter.rect_filled(
             Rect::from_center_size(
@@ -1325,7 +1459,7 @@ impl SudokuApp {
                         // Botón Academia / Aprender (F2)
                         let done = self.stats.completed_lessons_count();
                         let learn_label = if done >= 5 {
-                            format!("{} ✓", l.learn_btn())
+                            format!("{} ✔", l.learn_btn())
                         } else if done > 0 {
                             format!("{} ({done}/5)", l.learn_btn())
                         } else {
@@ -1417,9 +1551,9 @@ impl SudokuApp {
 
     fn draw_board(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let l = self.lang;
-        let avail_h = ui.available_height() - 108.0;
+        let avail_h = ui.available_height() - 122.0;
         let avail_w = ui.available_width() - 28.0;
-        let board_size = avail_h.min(avail_w).clamp(360.0, 486.0);
+        let board_size = avail_h.min(avail_w).clamp(340.0, 480.0);
         let label_margin = 22.0_f32;
         let total_size = board_size + label_margin;
 
@@ -1604,7 +1738,15 @@ impl SudokuApp {
                         | HintReason::HiddenSingleBox { box_r, box_c } => {
                             r / 3 == box_r && c / 3 == box_c
                         }
-                        HintReason::NakedSingle => r == sug.row || c == sug.col,
+                        HintReason::NakedSingle => {
+                            r == sug.row
+                                || c == sug.col
+                                || (r / 3, c / 3) == (sug.row / 3, sug.col / 3)
+                        }
+                        HintReason::PointingPair { box_r, box_c, .. } => {
+                            (r / 3 == box_r && c / 3 == box_c) || r == sug.row || c == sug.col
+                        }
+                        HintReason::NakedPair { .. } => r == sug.row || c == sug.col,
                         HintReason::FixMistake | HintReason::AdvancedStep => {
                             r == sug.row && c == sug.col
                         }
@@ -1730,6 +1872,19 @@ impl SudokuApp {
             painter.rect_stroke(pulse_rect, 4.0_f32, Stroke::new(3.0_f32, color));
         }
 
+        // Borde rojo en la celda con la que choca el último error
+        if let Some((err_r, err_c)) = self.game.last_conflict_cell {
+            let err_rect = Rect::from_min_size(
+                Pos2::new(
+                    board_rect.min.x + err_c as f32 * cell_size,
+                    board_rect.min.y + err_r as f32 * cell_size,
+                ),
+                Vec2::splat(cell_size),
+            )
+            .shrink(2.5);
+            painter.rect_stroke(err_rect, 2.0_f32, Stroke::new(2.8_f32, p.error_text));
+        }
+
         // Borde dorado en la celda sugerida por el Modo Tutor
         if let Some(sug) = self.active_tutor {
             let tutor_rect = Rect::from_min_size(
@@ -1824,7 +1979,7 @@ impl SudokuApp {
             let progress = filled as f32 / 81.0;
             ui.add(
                 egui::ProgressBar::new(progress)
-                    .text(l.cells_progress(filled))
+                    .text(RichText::new(l.cells_progress(filled)).color(p.accent_text).strong())
                     .fill(p.accent),
             );
 
@@ -1890,7 +2045,7 @@ impl SudokuApp {
         // Herramientas de juego
         card(ui, &mut |ui| {
             let btn_w = (ui.available_width() - 8.0) / 2.0;
-            let btn_size = Vec2::new(btn_w, 34.0);
+            let btn_size = Vec2::new(btn_w, 30.0);
             let playing = self.game.status == GameStatus::Playing && !self.game.paused;
 
             ui.horizontal(|ui| {
@@ -2048,68 +2203,12 @@ impl SudokuApp {
             }
         });
 
-        // Tarjeta activa del Modo Tutor (cuando el jugador pide explicación)
-        if let Some(sug) = self.active_tutor {
-            ui.add_space(8.0);
-            Frame::none()
-                .fill(p.badge_bg)
-                .stroke(Stroke::new(1.4_f32, p.gold_accent))
-                .rounding(Rounding::same(10.0))
-                .inner_margin(Margin::symmetric(12.0, 9.0))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(l.tutor_card_title())
-                                .size(12.0)
-                                .strong()
-                                .color(p.gold_accent),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new("✕").size(11.0).color(p.muted_text),
-                                    )
-                                    .fill(p.button_bg)
-                                    .min_size(Vec2::new(22.0, 22.0)),
-                                )
-                                .clicked()
-                            {
-                                self.active_tutor = None;
-                            }
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new(l.tutor_apply_btn())
-                                            .size(11.5)
-                                            .strong()
-                                            .color(p.accent_text),
-                                    )
-                                    .fill(p.accent)
-                                    .min_size(Vec2::new(66.0, 22.0)),
-                                )
-                                .clicked()
-                            {
-                                self.apply_tutor();
-                            }
-                        });
-                    });
-                    ui.add_space(3.0);
-                    ui.label(
-                        RichText::new(format_tutor_suggestion(l, &sug))
-                            .size(12.0)
-                            .color(p.text),
-                    );
-                });
-        }
+        ui.add_space(6.0);
 
-        ui.add_space(10.0);
-
-        // Teclado numérico 3x3
+        // Teclado numérico 3x3 (siempre visible, A8)
         card(ui, &mut |ui| {
             let cell_w = (ui.available_width() - 16.0) / 3.0;
-            let cell_h = 46.0_f32;
+            let cell_h = 38.0_f32;
             let playing = self.game.status == GameStatus::Playing && !self.game.paused;
 
             for row in 0..3 {
@@ -2119,7 +2218,7 @@ impl SudokuApp {
                         let rem = self.game.remaining_for_digit(digit);
                         let done = rem == 0;
                         let sub = if done {
-                            String::from("✓")
+                            String::from("✔")
                         } else {
                             format!("×{rem}")
                         };
@@ -2158,15 +2257,79 @@ impl SudokuApp {
 
         // Opciones
         card(ui, &mut |ui| {
-            ui.checkbox(
+            let ac = ui.checkbox(
                 &mut self.game.auto_check,
-                RichText::new(l.opt_auto_check()).size(12.5).color(p.text),
+                RichText::new(l.opt_auto_check()).size(12.0).color(p.text),
             );
-            ui.checkbox(
+            let an = ui.checkbox(
                 &mut self.game.auto_clean_notes,
-                RichText::new(l.opt_auto_clean()).size(12.5).color(p.text),
+                RichText::new(l.opt_auto_clean()).size(12.0).color(p.text),
             );
+            if ac.changed() || an.changed() {
+                self.save_preferences();
+            }
         });
+    }
+
+    fn draw_tutor_banner(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        if self.game.paused {
+            return;
+        }
+        let Some(sug) = self.active_tutor else {
+            return;
+        };
+        let l = self.lang;
+        Frame::none()
+            .fill(p.badge_bg)
+            .stroke(Stroke::new(1.5_f32, p.gold_accent))
+            .rounding(Rounding::same(10.0))
+            .inner_margin(Margin::symmetric(12.0, 7.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(l.tutor_card_title())
+                            .size(11.5)
+                            .strong()
+                            .color(p.gold_accent),
+                    );
+                    ui.label(
+                        RichText::new(format_tutor_suggestion(l, &sug))
+                            .size(11.5)
+                            .color(p.text),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("✖").size(11.0).color(p.muted_text),
+                                )
+                                .fill(p.button_bg)
+                                .min_size(Vec2::new(22.0, 22.0)),
+                            )
+                            .clicked()
+                        {
+                            self.active_tutor = None;
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(l.tutor_apply_btn())
+                                        .size(11.0)
+                                        .strong()
+                                        .color(p.accent_text),
+                                )
+                                .fill(p.accent)
+                                .min_size(Vec2::new(62.0, 22.0)),
+                            )
+                            .clicked()
+                        {
+                            self.apply_tutor();
+                        }
+                    });
+                });
+            });
+        ui.add_space(6.0);
     }
 
     fn draw_music_bar(&mut self, ui: &mut egui::Ui, p: &Palette) {
@@ -2185,7 +2348,7 @@ impl SudokuApp {
                 // Fila 1: Etiqueta + visualizador + ON/OFF + anterior/selector/siguiente
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(format!("✦ {}", l.music_title()))
+                        RichText::new(format!("✨ {}", l.music_title()))
                             .size(12.5)
                             .strong()
                             .color(p.accent),
@@ -2432,12 +2595,18 @@ impl SudokuApp {
             return;
         }
         let l = self.lang;
-        egui::Window::new(l.help_modal_title())
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        egui::Modal::new(Id::new("help_modal"))
+            .frame(self.opaque_modal_frame(p))
+            .backdrop_color(Color32::from_black_alpha(150))
             .show(ctx, |ui| {
                 ui.set_min_width(480.0);
+                ui.label(
+                    RichText::new(l.help_modal_title())
+                        .size(18.0)
+                        .strong()
+                        .color(p.accent),
+                );
+                ui.add_space(8.0);
 
                 ui.horizontal(|ui| {
                     let tabs = [
@@ -2594,12 +2763,13 @@ impl SudokuApp {
             }
         };
 
-        egui::Window::new(title)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        egui::Modal::new(Id::new("confirm_modal"))
+            .frame(self.opaque_modal_frame(p))
+            .backdrop_color(Color32::from_black_alpha(150))
             .show(ctx, |ui| {
                 ui.set_min_width(340.0);
+                ui.label(RichText::new(title).size(17.0).strong().color(p.accent));
+                ui.add_space(6.0);
                 ui.label(RichText::new(body).size(13.5).color(p.text));
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
@@ -2675,13 +2845,17 @@ impl SudokuApp {
         }
         let l = self.lang;
 
-        egui::Window::new(l.victory_title())
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        Modal::new(Id::new("victory_modal"))
+            .frame(self.opaque_modal_frame(p))
+            .backdrop_color(Color32::from_black_alpha(150))
             .show(ctx, |ui| {
                 ui.set_min_width(370.0);
                 ui.vertical_centered(|ui| {
+                    ui.label(
+                        RichText::new(l.victory_title())
+                            .size(13.0)
+                            .color(p.muted_text),
+                    );
                     ui.label(
                         RichText::new(l.victory_heading())
                             .size(24.0)
@@ -2696,6 +2870,14 @@ impl SudokuApp {
                                 .strong()
                                 .color(p.warning),
                         );
+                    } else if let Some(reason) = self.victory_unranked_reason {
+                        ui.add_space(4.0);
+                        let msg = if reason == 1 {
+                            l.victory_assisted_note()
+                        } else {
+                            l.victory_already_counted()
+                        };
+                        ui.label(RichText::new(msg).size(12.0).color(p.muted_text));
                     }
                     ui.add_space(10.0);
                 });
@@ -2792,16 +2974,18 @@ impl eframe::App for SudokuApp {
         let p = self.theme.palette();
         self.apply_theme_visuals(ctx, &p);
         self.handle_keyboard(ctx);
+        self.sync_modal_pause();
 
+        let focused = ctx.input(|i| i.focused);
         let fast_anim =
             self.pulse_anim.is_some() || self.unit_anim.is_some() || self.confetti.is_some();
-        if fast_anim {
+        if fast_anim && focused {
             ctx.request_repaint();
-        } else if self.theme.is_japanese() {
+        } else if focused && !self.game.paused && self.theme.is_japanese() {
             ctx.request_repaint_after(Duration::from_millis(33));
-        } else if self.music_enabled {
+        } else if focused && !self.game.paused && self.music_enabled {
             ctx.request_repaint_after(Duration::from_millis(60));
-        } else if self.game.status == GameStatus::Playing && !self.game.paused {
+        } else if focused && self.game.status == GameStatus::Playing && !self.game.paused {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
 
@@ -2849,18 +3033,49 @@ impl eframe::App for SudokuApp {
                     self.draw_japanese_backdrop(ui.painter(), bg_rect);
                 }
 
-                self.draw_header(ctx, ui, &p);
-                ui.add_space(12.0);
+                if self.show_stats_warning {
+                    Frame::none()
+                        .fill(p.error_bg)
+                        .stroke(Stroke::new(1.0_f32, p.error_text))
+                        .rounding(Rounding::same(6.0))
+                        .inner_margin(Margin::symmetric(10.0, 5.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(self.lang.stats_warning_banner())
+                                        .size(12.0)
+                                        .strong()
+                                        .color(p.error_text),
+                                );
+                                if ui
+                                    .add(
+                                        egui::Button::new(RichText::new("✖").size(11.0))
+                                            .fill(p.button_bg)
+                                            .min_size(Vec2::new(22.0, 20.0)),
+                                    )
+                                    .clicked()
+                                {
+                                    self.show_stats_warning = false;
+                                }
+                            });
+                        });
+                    ui.add_space(6.0);
+                }
 
+                self.draw_header(ctx, ui, &p);
+                ui.add_space(10.0);
+
+                let left_w = (ui.available_width() - 320.0).clamp(400.0, 560.0);
                 ui.horizontal_top(|ui| {
-                    ui.allocate_ui(Vec2::new(552.0, ui.available_height()), |ui| {
+                    ui.allocate_ui(Vec2::new(left_w, ui.available_height()), |ui| {
                         ui.vertical(|ui| {
                             self.draw_board(ui, &p);
-                            ui.add_space(8.0);
+                            ui.add_space(6.0);
+                            self.draw_tutor_banner(ui, &p);
                             self.draw_music_bar(ui, &p);
                         });
                     });
-                    ui.add_space(14.0);
+                    ui.add_space(12.0);
                     ui.vertical(|ui| {
                         egui::ScrollArea::vertical()
                             .auto_shrink([false, false])
@@ -2881,10 +3096,35 @@ impl eframe::App for SudokuApp {
 
 impl SudokuApp {
     fn draw_academy_board(&mut self, ui: &mut egui::Ui, p: &Palette) {
-        let cell = 36.0_f32;
+        let cell = 34.0_f32;
+        let label_m = 18.0_f32;
         let size = cell * 9.0;
-        let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
-        let painter = ui.painter_at(rect.expand(4.0));
+        let (outer, _) = ui.allocate_exact_size(Vec2::splat(size + label_m), Sense::hover());
+        let rect = Rect::from_min_size(
+            Pos2::new(outer.min.x + label_m, outer.min.y + label_m),
+            Vec2::splat(size),
+        );
+        let resp = ui.interact(rect, ui.id().with("academy_board"), Sense::click());
+        let painter = ui.painter_at(outer.expand(4.0));
+
+        // Etiquetas 1–9 en fila y columna para que las coordenadas (F#, C#) sean claras (M9)
+        let lbl_font = FontId::proportional(11.0);
+        for i in 0..9 {
+            painter.text(
+                Pos2::new(rect.min.x + (i as f32 + 0.5) * cell, rect.min.y - 9.0),
+                Align2::CENTER_CENTER,
+                (i + 1).to_string(),
+                lbl_font.clone(),
+                p.muted_text,
+            );
+            painter.text(
+                Pos2::new(rect.min.x - 9.0, rect.min.y + (i as f32 + 0.5) * cell),
+                Align2::CENTER_CENTER,
+                (i + 1).to_string(),
+                lbl_font.clone(),
+                p.muted_text,
+            );
+        }
 
         let step = self.tutorial.current_step().clone();
         let (cr, cc) = self.tutorial.cursor;
@@ -3051,12 +3291,18 @@ impl SudokuApp {
         let fb = self.tutorial.feedback;
         let all_done = self.stats.completed_lessons_count() >= total;
 
-        egui::Window::new(l.academy_title())
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        Modal::new(Id::new("academy_modal"))
+            .frame(self.opaque_modal_frame(p))
+            .backdrop_color(Color32::from_black_alpha(150))
             .show(ctx, |ui| {
                 ui.set_min_width(660.0);
+                ui.label(
+                    RichText::new(l.academy_title())
+                        .size(18.0)
+                        .strong()
+                        .color(p.accent),
+                );
+                ui.add_space(6.0);
 
                 // Barra de lecciones 1..5
                 ui.horizontal(|ui| {
@@ -3071,7 +3317,7 @@ impl SudokuApp {
                         let active = i == idx;
                         let done = self.stats.is_lesson_done(i);
                         let label = if done {
-                            format!("{} ✓", i + 1)
+                            format!("{} ✔", i + 1)
                         } else {
                             format!("{}", i + 1)
                         };
@@ -3128,11 +3374,8 @@ impl SudokuApp {
                                         .min_size(Vec2::new(32.0, 32.0)),
                                     )
                                     .clicked()
-                                    && self.tutorial.try_place(d)
                                 {
-                                    self.audio.play_sfx(SfxKind::UnitComplete);
-                                    self.stats.mark_lesson_done(self.tutorial.lesson_index());
-                                    let _ = self.stats.save_to_path(&StatsStore::default_path());
+                                    self.handle_academy_digit(d);
                                 }
                             }
                         });
@@ -3168,7 +3411,8 @@ impl SudokuApp {
                             }
                             TutorialFeedback::WrongConflict { .. }
                             | TutorialFeedback::WrongNotSolution { .. }
-                            | TutorialFeedback::WrongCellSelected => p.error_text,
+                            | TutorialFeedback::WrongCellFixed
+                            | TutorialFeedback::WrongCellEmpty => p.error_text,
                             TutorialFeedback::Prompt => p.muted_text,
                         };
                         Frame::none()
@@ -3272,7 +3516,7 @@ impl SudokuApp {
                                 .clicked()
                             {
                                 self.show_academy_modal = false;
-                                self.start_new_game(Difficulty::Easy, false);
+                                self.request_action(ConfirmAction::NewDifficulty(Difficulty::Easy));
                             }
                         }
 

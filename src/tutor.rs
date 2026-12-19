@@ -11,6 +11,12 @@ pub enum HintReason {
     HiddenSingleBox { box_r: usize, box_c: usize },
     HiddenSingleRow { row: usize },
     HiddenSingleCol { col: usize },
+    PointingPair {
+        box_r: usize,
+        box_c: usize,
+        elim_digit: u8,
+    },
+    NakedPair { pair_a: u8, pair_b: u8 },
     AdvancedStep,
 }
 
@@ -20,6 +26,152 @@ pub struct TutorSuggestion {
     pub col: usize,
     pub digit: u8,
     pub reason: HintReason,
+}
+
+fn find_pointing_elimination(masks: &[[u16; 9]; 9], board: &Board) -> Option<(usize, usize, u8, HintReason)> {
+    let mut working = *masks;
+    for br in 0..3 {
+        for bc in 0..3 {
+            for d in 1..=9u8 {
+                let bit = 1u16 << d;
+                let mut rows = 0u16;
+                let mut cols = 0u16;
+                let mut count = 0usize;
+                for dr in 0..3 {
+                    for dc in 0..3 {
+                        let r = br * 3 + dr;
+                        let c = bc * 3 + dc;
+                        if board.get(r, c) == 0 && (working[r][c] & bit) != 0 {
+                            rows |= 1u16 << r;
+                            cols |= 1u16 << c;
+                            count += 1;
+                        }
+                    }
+                }
+                if count < 2 {
+                    continue;
+                }
+                if rows.count_ones() == 1 {
+                    let r = rows.trailing_zeros() as usize;
+                    let mut eliminated = false;
+                    for (c, cell) in working[r].iter_mut().enumerate() {
+                        if c / 3 != bc && board.get(r, c) == 0 && (*cell & bit) != 0 {
+                            *cell &= !bit;
+                            eliminated = true;
+                            if cell.count_ones() == 1 {
+                                let digit = cell.trailing_zeros() as u8;
+                                return Some((
+                                    r,
+                                    c,
+                                    digit,
+                                    HintReason::PointingPair {
+                                        box_r: br,
+                                        box_c: bc,
+                                        elim_digit: d,
+                                    },
+                                ));
+                            }
+                        }
+                    }
+                    let _ = eliminated;
+                } else if cols.count_ones() == 1 {
+                    let c = cols.trailing_zeros() as usize;
+                    for (r, row) in working.iter_mut().enumerate() {
+                        if r / 3 != br && board.get(r, c) == 0 && (row[c] & bit) != 0 {
+                            row[c] &= !bit;
+                            if row[c].count_ones() == 1 {
+                                let digit = row[c].trailing_zeros() as u8;
+                                return Some((
+                                    r,
+                                    c,
+                                    digit,
+                                    HintReason::PointingPair {
+                                        box_r: br,
+                                        box_c: bc,
+                                        elim_digit: d,
+                                    },
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn pair_digits(mask: u16) -> (u8, u8) {
+    let a = mask.trailing_zeros() as u8;
+    let b = (mask & !(1u16 << a)).trailing_zeros() as u8;
+    (a, b)
+}
+
+fn find_naked_pair_single(masks: &[[u16; 9]; 9], board: &Board) -> Option<(usize, usize, u8, HintReason)> {
+    // Revisar filas
+    for r in 0..9 {
+        let mut working = *masks;
+        for c1 in 0..8 {
+            if board.get(r, c1) != 0 || working[r][c1].count_ones() != 2 {
+                continue;
+            }
+            let pm = working[r][c1];
+            for c2 in (c1 + 1)..9 {
+                if board.get(r, c2) == 0 && working[r][c2] == pm {
+                    let (pa, pb) = pair_digits(pm);
+                    for (c, cell) in working[r].iter_mut().enumerate() {
+                        if c != c1 && c != c2 && board.get(r, c) == 0 && (*cell & pm) != 0 {
+                            *cell &= !pm;
+                            if cell.count_ones() == 1 {
+                                return Some((
+                                    r,
+                                    c,
+                                    cell.trailing_zeros() as u8,
+                                    HintReason::NakedPair {
+                                        pair_a: pa,
+                                        pair_b: pb,
+                                    },
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Revisar columnas
+    for c in 0..9 {
+        let mut working = *masks;
+        for r1 in 0..8 {
+            if board.get(r1, c) != 0 || working[r1][c].count_ones() != 2 {
+                continue;
+            }
+            let pm = working[r1][c];
+            for r2 in (r1 + 1)..9 {
+                if board.get(r2, c) == 0 && working[r2][c] == pm {
+                    let (pa, pb) = pair_digits(pm);
+                    for (r, row) in working.iter_mut().enumerate() {
+                        if r != r1 && r != r2 && board.get(r, c) == 0 && (row[c] & pm) != 0 {
+                            row[c] &= !pm;
+                            if row[c].count_ones() == 1 {
+                                return Some((
+                                    r,
+                                    c,
+                                    row[c].trailing_zeros() as u8,
+                                    HintReason::NakedPair {
+                                        pair_a: pa,
+                                        pair_b: pb,
+                                    },
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 /// Analiza el tablero actual y propone el siguiente paso lógico explicable para el jugador.
@@ -112,25 +264,31 @@ pub fn suggest_next_move(
         }
     }
 
-    // 5. Candidato único (Naked Single).
-    for r in 0..9 {
-        for c in 0..9 {
+    let mut masks = [[0u16; 9]; 9];
+    for (r, row) in masks.iter_mut().enumerate() {
+        for (c, cell) in row.iter_mut().enumerate() {
             if board.get(r, c) == 0 {
-                let mask = candidates_mask(board, r, c);
-                if mask.count_ones() == 1 {
-                    let digit = mask.trailing_zeros() as u8;
-                    return Some(TutorSuggestion {
-                        row: r,
-                        col: c,
-                        digit,
-                        reason: HintReason::NakedSingle,
-                    });
-                }
+                *cell = candidates_mask(board, r, c);
             }
         }
     }
 
-    // 6. Único lugar posible para un dígito en una caja 3x3 (Hidden Single).
+    // 5. Candidato único (Naked Single).
+    for (r, row) in masks.iter().enumerate() {
+        for (c, &mask) in row.iter().enumerate() {
+            if board.get(r, c) == 0 && mask.count_ones() == 1 {
+                let digit = mask.trailing_zeros() as u8;
+                return Some(TutorSuggestion {
+                    row: r,
+                    col: c,
+                    digit,
+                    reason: HintReason::NakedSingle,
+                });
+            }
+        }
+    }
+
+    // 6. Único lugar posible en una caja 3x3 (Hidden Single).
     for br in 0..3 {
         for bc in 0..3 {
             for d in 1..=9u8 {
@@ -141,7 +299,7 @@ pub fn suggest_next_move(
                     for dc in 0..3 {
                         let r = br * 3 + dr;
                         let c = bc * 3 + dc;
-                        if board.get(r, c) == 0 && (candidates_mask(board, r, c) & bit) != 0 {
+                        if board.get(r, c) == 0 && (masks[r][c] & bit) != 0 {
                             count += 1;
                             pos = (r, c);
                         }
@@ -162,14 +320,14 @@ pub fn suggest_next_move(
         }
     }
 
-    // 7. Único lugar posible para un dígito en una fila.
-    for r in 0..9 {
+    // 7. Único lugar posible en una fila.
+    for (r, row) in masks.iter().enumerate() {
         for d in 1..=9u8 {
             let bit = 1u16 << d;
             let mut count = 0usize;
             let mut pos = (0, 0);
-            for c in 0..9 {
-                if board.get(r, c) == 0 && (candidates_mask(board, r, c) & bit) != 0 {
+            for (c, &mask) in row.iter().enumerate() {
+                if board.get(r, c) == 0 && (mask & bit) != 0 {
                     count += 1;
                     pos = (r, c);
                 }
@@ -185,14 +343,14 @@ pub fn suggest_next_move(
         }
     }
 
-    // 8. Único lugar posible para un dígito en una columna.
+    // 8. Único lugar posible en una columna.
     for c in 0..9 {
         for d in 1..=9u8 {
             let bit = 1u16 << d;
             let mut count = 0usize;
             let mut pos = (0, 0);
-            for r in 0..9 {
-                if board.get(r, c) == 0 && (candidates_mask(board, r, c) & bit) != 0 {
+            for (r, row) in masks.iter().enumerate() {
+                if board.get(r, c) == 0 && (row[c] & bit) != 0 {
                     count += 1;
                     pos = (r, c);
                 }
@@ -208,12 +366,36 @@ pub fn suggest_next_move(
         }
     }
 
-    // 9. Respaldo para tableros muy avanzados (MRV).
+    // 9. Candidatos bloqueados (Pointing Pair / Triple, A5).
+    if let Some((r, c, digit, reason)) = find_pointing_elimination(&masks, board) {
+        if solution.get(r, c) == digit {
+            return Some(TutorSuggestion {
+                row: r,
+                col: c,
+                digit,
+                reason,
+            });
+        }
+    }
+
+    // 10. Parejas desnudas (Naked Pair, A5).
+    if let Some((r, c, digit, reason)) = find_naked_pair_single(&masks, board) {
+        if solution.get(r, c) == digit {
+            return Some(TutorSuggestion {
+                row: r,
+                col: c,
+                digit,
+                reason,
+            });
+        }
+    }
+
+    // 11. Respaldo honesto para técnicas muy avanzadas.
     let mut best: Option<((usize, usize), u32)> = None;
-    for r in 0..9 {
-        for c in 0..9 {
+    for (r, row) in masks.iter().enumerate() {
+        for (c, &mask) in row.iter().enumerate() {
             if board.get(r, c) == 0 {
-                let count = candidates_mask(board, r, c).count_ones();
+                let count = mask.count_ones();
                 if best.is_none_or(|(_, best_count)| count < best_count) {
                     best = Some(((r, c), count));
                 }

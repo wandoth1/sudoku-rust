@@ -26,6 +26,9 @@ pub struct StatsStore {
     pub pref_music_enabled: bool,
     pub pref_music_volume: u8,
     pub pref_sfx_enabled: bool,
+    pub pref_auto_check: bool,
+    pub pref_auto_clean_notes: bool,
+    pub pref_difficulty: String,
 }
 
 impl Default for StatsStore {
@@ -42,6 +45,9 @@ impl Default for StatsStore {
             pref_music_enabled: true,
             pref_music_volume: 45,
             pref_sfx_enabled: true,
+            pref_auto_check: true,
+            pref_auto_clean_notes: true,
+            pref_difficulty: String::from("medium"),
         }
     }
 }
@@ -123,6 +129,12 @@ impl StatsStore {
         out.push_str(&format!("pref.music_enabled={}\n", self.pref_music_enabled));
         out.push_str(&format!("pref.music_volume={}\n", self.pref_music_volume));
         out.push_str(&format!("pref.sfx_enabled={}\n", self.pref_sfx_enabled));
+        out.push_str(&format!("pref.auto_check={}\n", self.pref_auto_check));
+        out.push_str(&format!(
+            "pref.auto_clean_notes={}\n",
+            self.pref_auto_clean_notes
+        ));
+        out.push_str(&format!("pref.difficulty={}\n", self.pref_difficulty));
         let sections = [
             ("easy", &self.easy),
             ("medium", &self.medium),
@@ -143,6 +155,7 @@ impl StatsStore {
     }
 
     pub fn deserialize(content: &str) -> Self {
+        let content = content.strip_prefix('\u{feff}').unwrap_or(content);
         let mut store = Self::default();
         for line in content.lines() {
             let trimmed = line.trim();
@@ -186,6 +199,19 @@ impl StatsStore {
                             store.pref_sfx_enabled = v;
                         }
                     }
+                    "auto_check" => {
+                        if let Ok(v) = value.trim().parse::<bool>() {
+                            store.pref_auto_check = v;
+                        }
+                    }
+                    "auto_clean_notes" => {
+                        if let Ok(v) = value.trim().parse::<bool>() {
+                            store.pref_auto_clean_notes = v;
+                        }
+                    }
+                    "difficulty" if !value.trim().is_empty() => {
+                        store.pref_difficulty = value.trim().to_lowercase();
+                    }
                     _ => {}
                 }
                 continue;
@@ -226,20 +252,61 @@ impl StatsStore {
         store
     }
 
-    pub fn load_from_path(path: &Path) -> Self {
+    /// Carga segura que distingue archivo ausente (`Ok(default)`) de archivo corrupto/ilegible (`Err`).
+    pub fn load_checked(path: &Path) -> Result<Self, String> {
         match fs::read_to_string(path) {
-            Ok(content) => Self::deserialize(&content),
-            Err(_) => Self::default(),
+            Ok(content) => {
+                let stripped = content.strip_prefix('\u{feff}').unwrap_or(&content);
+                let has_data = stripped.lines().any(|l| {
+                    let t = l.trim();
+                    !t.is_empty() && !t.starts_with('#')
+                });
+                let has_kv = stripped.lines().any(|l| {
+                    let t = l.trim();
+                    !t.starts_with('#') && t.contains('=') && t.contains('.')
+                });
+                if has_data && !has_kv {
+                    let bak = path.with_extension("corrupt.bak");
+                    let _ = fs::copy(path, bak);
+                    return Err(String::from("stats.txt corrupted"));
+                }
+                Ok(Self::deserialize(&content))
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(err) => {
+                let bak = path.with_extension("corrupt.bak");
+                let _ = fs::copy(path, bak);
+                Err(err.to_string())
+            }
         }
     }
 
+    pub fn load_from_path(path: &Path) -> Self {
+        Self::load_checked(path).unwrap_or_default()
+    }
+
+    /// Guardado atómico: escribe en `.tmp`, respalda en `.bak` y renombra.
     pub fn save_to_path(&self, path: &Path) -> io::Result<()> {
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
                 fs::create_dir_all(parent)?;
             }
         }
-        fs::write(path, self.serialize())
+        let tmp = path.with_extension("tmp");
+        let bak = path.with_extension("bak");
+        let data = self.serialize();
+        fs::write(&tmp, data)?;
+        if path.exists() {
+            let _ = fs::copy(path, &bak);
+        }
+        if let Err(err) = fs::rename(&tmp, path) {
+            let _ = fs::remove_file(path);
+            fs::rename(&tmp, path).map_err(|_| {
+                let _ = fs::remove_file(&tmp);
+                err
+            })?;
+        }
+        Ok(())
     }
 }
 
@@ -281,7 +348,30 @@ mod tests {
     }
 
     #[test]
-    fn round_trip_save_and_load_with_prefs() {
+    fn deserialize_strips_utf8_bom() {
+        let raw = "\u{feff}pref.language=FR\npref.theme=kyoto\npref.auto_check=false\n";
+        let store = StatsStore::deserialize(raw);
+        assert_eq!(store.pref_language, "FR");
+        assert_eq!(store.pref_theme, "kyoto");
+        assert!(!store.pref_auto_check);
+    }
+
+    #[test]
+    fn load_checked_detects_corrupt_file() {
+        let path = env::temp_dir().join(format!(
+            "sudoku_rust_corrupt_test_{}.txt",
+            std::process::id()
+        ));
+        fs::write(&path, [0xff, 0xfe, 0x00, 0x80]).unwrap();
+        let res = StatsStore::load_checked(&path);
+        let bak = path.with_extension("corrupt.bak");
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&bak);
+        assert!(res.is_err());
+    }
+
+    #[test]
+    fn round_trip_save_and_load_with_prefs_and_bak() {
         let mut store = StatsStore {
             pref_language: String::from("EN"),
             pref_theme: String::from("emerald"),
@@ -289,6 +379,9 @@ mod tests {
             pref_music_enabled: false,
             pref_music_volume: 70,
             pref_sfx_enabled: false,
+            pref_auto_check: false,
+            pref_auto_clean_notes: false,
+            pref_difficulty: String::from("hard"),
             ..Default::default()
         };
         store.mark_lesson_done(0);
@@ -300,9 +393,15 @@ mod tests {
             "sudoku_rust_stats_test_{}.txt",
             std::process::id()
         ));
+        let bak = path.with_extension("bak");
         store.save_to_path(&path).expect("debe guardar stats");
-        let loaded = StatsStore::load_from_path(&path);
+        store.record_win(Difficulty::Easy, 80);
+        store.save_to_path(&path).expect("debe crear .bak al sobrescribir");
+        assert!(bak.exists());
+
+        let loaded = StatsStore::load_checked(&path).expect("debe leer stats válido");
         let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&bak);
 
         assert_eq!(loaded, store);
     }
