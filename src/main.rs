@@ -8,8 +8,8 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Sudoku en Rust")
-            .with_inner_size([980.0, 720.0])
-            .with_min_inner_size([840.0, 640.0])
+            .with_inner_size([1020.0, 750.0])
+            .with_min_inner_size([880.0, 660.0])
             .with_icon(gui::build_window_icon()),
         ..Default::default()
     };

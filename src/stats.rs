@@ -13,12 +13,27 @@ pub struct DifficultyStats {
     pub best_streak: u32,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatsStore {
     pub easy: DifficultyStats,
     pub medium: DifficultyStats,
     pub hard: DifficultyStats,
     pub expert: DifficultyStats,
+    pub pref_language: String,
+    pub pref_theme: String,
+}
+
+impl Default for StatsStore {
+    fn default() -> Self {
+        Self {
+            easy: DifficultyStats::default(),
+            medium: DifficultyStats::default(),
+            hard: DifficultyStats::default(),
+            expert: DifficultyStats::default(),
+            pref_language: String::from("ES"),
+            pref_theme: String::from("dark"),
+        }
+    }
 }
 
 impl StatsStore {
@@ -74,6 +89,8 @@ impl StatsStore {
 
     pub fn serialize(&self) -> String {
         let mut out = String::new();
+        out.push_str(&format!("pref.language={}\n", self.pref_language));
+        out.push_str(&format!("pref.theme={}\n", self.pref_theme));
         let sections = [
             ("easy", &self.easy),
             ("medium", &self.medium),
@@ -106,6 +123,18 @@ impl StatsStore {
             let Some((section, field)) = key.split_once('.') else {
                 continue;
             };
+            if section == "pref" {
+                match field {
+                    "language" if !value.trim().is_empty() => {
+                        store.pref_language = value.trim().to_uppercase();
+                    }
+                    "theme" if !value.trim().is_empty() => {
+                        store.pref_theme = value.trim().to_lowercase();
+                    }
+                    _ => {}
+                }
+                continue;
+            }
             let target = match section {
                 "easy" => &mut store.easy,
                 "medium" => &mut store.medium,
@@ -185,8 +214,12 @@ mod tests {
     }
 
     #[test]
-    fn round_trip_save_and_load() {
-        let mut store = StatsStore::default();
+    fn round_trip_save_and_load_with_prefs() {
+        let mut store = StatsStore {
+            pref_language: String::from("EN"),
+            pref_theme: String::from("emerald"),
+            ..Default::default()
+        };
         store.record_win(Difficulty::Easy, 95);
         store.record_win(Difficulty::Expert, 610);
 
