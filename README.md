@@ -1,44 +1,74 @@
-# Sudoku en Rust — Edición Japón
+# Sudoku in Rust — Japan Edition
 
-Juego de Sudoku nativo de escritorio (Windows) y terminal desarrollado en Rust, con **música ambiental generada en tiempo real (6 pistas)** y **efectos de sonido**, **Academia interactiva para novatos**, **Modo Tutor**, **temas tradicionales japoneses** (*Sakura* y *Kioto Noche*), soporte multiidioma (`ES` / `EN` / `FR` / `PT`) y ejecutable listo para usar (`Sudoku.exe`).
+A native desktop (Windows) and terminal Sudoku game built in Rust, featuring **traditional Japanese themes** (*Sakura* and *Kyoto Night*), an **interactive beginner academy**, a **live Tutor mode**, **6 real-time procedural ambient music tracks**, tactile sound effects, multi-language support (`EN` / `ES` / `FR` / `PT`), and a standalone executable (`Sudoku.exe`).
 
-## Ejecución rápida (Windows)
+## Quick Start (Windows)
 
-Descarga **`Sudoku.exe`** desde la sección de [Releases](https://github.com/wandoth1/sudoku-rust/releases) y haz doble clic para abrirlo directamente (no abre ventana de consola, sin archivos de audio externos).
+Download **`Sudoku.exe`** from [Releases](https://github.com/wandoth1/sudoku-rust/releases) and double-click to play — single portable executable, no console window, no external audio files or DLLs.
 
 ```powershell
 .\Sudoku.exe
 ```
 
-## Novedades v0.6.0 — Música Ambiental y Efectos
+## Highlights
 
-- **Reproductor integrado con 6 pistas originales sintetizadas en Rust (`cpal`)** (sin MP3 ni DLLs externas):
-  1. **Jardín de Kioto (Japonés)** *(predeterminada)*: melodía pentatónica Hirajoshi tipo *koto*, *drone* suave y campanillas de viento.
-  2. **Concentración suave**: acordes cálidos tipo Rhodes (`Cmaj9 → Fmaj7 → Am9 → G6`).
-  3. **Concentración máxima**: *drone* armónico profundo con sutil modulación alfa estéreo (~10 Hz).
-  4. **Bosque y animales**: brisa suave, grillos lejanos, trinos de pájaros, cucú (`cu-cú`) y búho ocasional.
-  5. **Lluvia en el templo**: lluvia estéreo filtrada, gotas de agua y cuenco tibetano.
-  6. **Atardecer Lo-Fi**: acordes de jazz relajados a 72 BPM con pulso suave.
-- **Visualizador animado de 5 barras**, controles `◀` / `‖` / `▶`, atajo rápido **`F3`**, control de volumen y **efectos de sonido táctiles** (colocar número, nota, error, fila/caja completada y victoria).
-- Preferencias de pista, volumen, silenciado y efectos guardadas automáticamente en `%APPDATA%\sudoku-rust\stats.txt`.
+- **Traditional Japanese Artwork & 6 Themes**:
+  - **★ Sakura (Japan)** *(default)*: warm blush-washi backdrop, rising sun, snow-capped Mount Fuji, *Seigaiha* waves, vermilion Torii gate, cherry blossom branches, lacquer-and-gold *Kintsugi* board frame, and gently drifting sakura petals.
+  - **★ Kyoto (Night)**: twilight indigo sky, glowing golden moon, Mount Fuji, illuminated Torii gate, and dark lacquer cards.
+  - Plus 4 classic themes: *Midnight*, *Emerald*, *Light*, and *Sepia*.
+- **Built-in Ambient Music & SFX (`F3`)** — 100% synthesized in real time using `cpal`:
+  1. **Kyoto Garden (Japanese)** *(default)* — Hirajoshi pentatonic koto melody, soft drone, and wind chimes.
+  2. **Calm Focus** — warm Rhodes-style chord progression (`Cmaj9 → Fmaj7 → Am9 → G6`).
+  3. **Maximum Focus** — deep harmonic drone with subtle ~10 Hz stereo alpha modulation.
+  4. **Forest & Animals** — gentle breeze, distant crickets, singing birds, cuckoo (`cu-cú`), and occasional owl hoot.
+  5. **Temple Rain** — filtered stereo rainfall, water drops, and singing bowl overtones.
+  6. **Sunset Lo-Fi** — laid-back 72 BPM jazz chords with a soft pulse.
+  - Includes an animated 5-bar visualizer, volume slider, previous/play/next controls, and tactile sound effects.
+- **Interactive Beginner Academy (`F2`)**: 5 hands-on playable lessons (*Last in Row*, *Last in 3×3 Box*, *Cross-Hatching* with visual `×` blockers, *Naked Single*, and *Notes & Chain Reaction*) with instant mistake feedback and saved progress.
+- **Live Tutor Mode (`T`)**: analyzes your current board and explains *why* the next move is forced, highlights the relevant row/column/box, and lets you apply it in one click.
+- **How to Play Guide (`F1`)**: tabbed modal with a color-coded visual diagram, controls list, and strategy tips.
+- **Multi-language UI**: switch live between **English (`EN`)**, **Español (`ES`)**, **Français (`FR`)**, and **Português (`PT`)**.
+- **Complete Gameplay Features**: in-game difficulty selector (*Easy*, *Medium*, *Hard*, *Expert* with unique verified solutions), 3×3 pencil notes, Auto-notes, auto-clear peer notes, snapshot Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), optional instant mistake checking, pause (`P`), victory confetti, and local records/streaks saved in `%APPDATA%\sudoku-rust\stats.txt`.
 
-## Otras características
+## Controls
 
-- **★ Academia de Sudoku (`F2`)**: 5 lecciones prácticas interactivas para aprender desde cero.
-- **✦ Modo Tutor (`T`)**: explica el razonamiento lógico del siguiente movimiento y permite aplicarlo en un clic.
-- **Temas japoneses ilustrados** (*Sakura* y *Kioto Noche*) + 4 temas clásicos (*Noche*, *Esmeralda*, *Claro*, *Sepia*).
-- **Guía "Cómo jugar" (`F1`)** con diagrama visual coloreado, controles y consejos.
-- **Multiidioma completo**: **Español (`ES`)**, **English (`EN`)**, **Français (`FR`)** y **Português (`PT`)**.
-- **Notas 3×3**, **Auto-notas**, **auto-limpieza**, **Deshacer / Rehacer** (`Ctrl+Z` / `Ctrl+Y`), **Pausa (`P`)**, confeti de victoria y récords locales.
+| Input | Action |
+| --- | --- |
+| Left-click / Arrows / `WASD` | Select cell |
+| Right-click / `0` / `Backspace` / `Delete` | Erase cell or notes |
+| `1` – `9` or on-screen keypad | Place digit or toggle note |
+| `M` | Toggle pencil notes mode |
+| `H` | Smart hint (MRV) |
+| `T` | Live Tutor explanation |
+| `Ctrl+Z` / `U` | Undo |
+| `Ctrl+Y` | Redo |
+| `C` | Check board for errors |
+| `P` | Pause / resume |
+| `F1` / `F2` / `F3` | Guide / Academy / Toggle music |
 
-## Compilar desde código fuente
+## Build from Source
 
 ```bash
+# Run the desktop app
 cargo run
+
+# Build optimized binaries (target/release/Sudoku.exe and sudoku-cli.exe)
 cargo build --release
+
+# Run unit tests
 cargo test
 ```
 
-## Licencia
+## Terminal Version (`sudoku-cli`)
+
+```bash
+# Print a puzzle and its verified solution in plain text
+cargo run --bin sudoku-cli -- --difficulty medium --seed 42 --print --solve
+
+# Launch the interactive terminal UI
+cargo run --bin sudoku-cli
+```
+
+## License
 
 MIT
